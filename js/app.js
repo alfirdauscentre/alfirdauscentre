@@ -6,6 +6,13 @@
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
   const app = document.getElementById('app');
+  // Portal ditetapkan oleh pusat/index.html atau ibubapa/index.html. Tiada = halaman pilihan portal.
+  const PORTAL = window.PORTAL || null;
+  const PORTAL_INFO = {
+    pusat: { title: 'Portal Pihak Pusat', path: 'pusat/', sub: 'Untuk pentadbir dan ustaz / ustazah' },
+    ibubapa: { title: 'Portal Ibu Bapa', path: 'ibubapa/', sub: 'Pantau hafazan, kehadiran dan yuran anak' }
+  };
+  const portalUrl = (k) => new URL(PORTAL_INFO[k].path, document.baseURI).href;
 
   /* ---------- Utiliti ---------- */
   const $ = (s, r = document) => r.querySelector(s);
@@ -199,8 +206,7 @@
   }
 
   /* ---------- Paparan: log masuk ---------- */
-  function renderAuth() {
-    const reg = S.authMode === 'up';
+  function renderChooser() {
     app.innerHTML = `<div class="auth">
       <div class="auth-brand">
         <img src="icons/logo.svg" width="84" height="84" alt="Logo Al Firdaus Centre">
@@ -208,10 +214,27 @@
         <p class="ar" lang="ar" dir="rtl">مركز الفردوس</p>
         <p class="sub">Pengurusan pusat pengajian tahfiz</p>
       </div>
+      <div class="auth-body"><p class="demo-title" style="margin:22px 0 12px">Pilih portal anda</p>
+        ${['ibubapa', 'pusat'].map((k, i) => `<a class="portal-card${i ? ' alt' : ''}" href="${PORTAL_INFO[k].path}">
+          <strong>${PORTAL_INFO[k].title}</strong><span>${PORTAL_INFO[k].sub}</span></a>`).join('')}
+      </div></div>`;
+  }
+
+  function renderAuth() {
+    const reg = S.authMode === 'up';
+    const staffPortal = PORTAL === 'pusat';
+    const demos = (cfg.DEMO || []).filter((d) => !d.portal || d.portal === PORTAL);
+    app.innerHTML = `<div class="auth">
+      <div class="auth-brand">
+        <img src="icons/logo.svg" width="84" height="84" alt="Logo Al Firdaus Centre">
+        <h1>Al Firdaus Centre</h1>
+        <p class="ar" lang="ar" dir="rtl">مركز الفردوس</p>
+        <p class="portal-tag">${esc(PORTAL_INFO[PORTAL].title)}</p>
+      </div>
       <div class="auth-body">
         <div class="seg" style="margin:18px 0 0" role="group" aria-label="Pilih tindakan">
           <button type="button" data-act="authMode" data-mode="in" aria-pressed="${!reg}">Log masuk</button>
-          <button type="button" data-act="authMode" data-mode="up" aria-pressed="${reg}">Daftar ibu bapa</button>
+          <button type="button" data-act="authMode" data-mode="up" aria-pressed="${reg}">${staffPortal ? 'Daftar staf' : 'Daftar ibu bapa'}</button>
         </div>
         <form data-form="auth" novalidate>
           ${reg ? `<label class="f"><span>Nama penuh</span><input name="full_name" autocomplete="name" required></label>` : ''}
@@ -220,13 +243,14 @@
           ${S.notice ? `<p class="msg" role="status">${esc(S.notice)}</p>` : ''}
           <button class="btn block" type="submit">${reg ? 'Daftar akaun' : 'Log masuk'}</button>
         </form>
-        ${!reg && (cfg.DEMO || []).length ? `<div class="demo">
+        ${!reg && demos.length ? `<div class="demo">
           <p class="demo-title">Cuba demo, tekan untuk terus masuk</p>
-          ${cfg.DEMO.map((d, i) => `<button type="button" class="btn ${i ? 'gold' : ''} block" data-act="demo" data-i="${i}">${esc(d.label)}</button>`).join('')}
+          ${demos.map((d) => `<button type="button" class="btn ${staffPortal ? '' : 'gold'} block" data-act="demo" data-i="${cfg.DEMO.indexOf(d)}">${esc(d.label)}</button>`).join('')}
         </div>` : ''}
-        <p class="note">${reg
-          ? 'Akaun ini untuk ibu bapa atau penjaga. Selepas mendaftar, pihak pusat akan memautkan akaun anda kepada anak anda.'
-          : 'Belum ada akaun? Pilih “Daftar ibu bapa”. Akaun pihak pusat disediakan oleh pentadbir.'}</p>
+        <p class="note">${staffPortal
+          ? (reg ? 'Untuk ustaz / ustazah dan staf. Selepas mendaftar, pentadbir akan menetapkan peranan anda.' : 'Belum ada akaun? Pilih “Daftar staf”, kemudian minta pentadbir menetapkan peranan anda.')
+          : (reg ? 'Akaun ini untuk ibu bapa atau penjaga. Selepas mendaftar, pihak pusat akan memautkan akaun anda kepada anak anda.' : 'Belum ada akaun? Pilih “Daftar ibu bapa”.')}</p>
+        <p class="note"><a href="${portalUrl(staffPortal ? 'ibubapa' : 'pusat')}">${staffPortal ? 'Ibu bapa? Buka Portal Ibu Bapa' : 'Pihak pusat? Buka Portal Pihak Pusat'}</a></p>
       </div></div>`;
   }
 
@@ -245,6 +269,15 @@
     if (S.error) {
       app.innerHTML = `<div class="center"><div><strong style="color:var(--ink)">Data tidak dapat dimuatkan</strong><p style="margin:6px 0 16px">${esc(S.error)}</p>
         <button class="btn" data-act="reload">Cuba lagi</button> <button class="btn ghost" data-act="logout">Log keluar</button></div></div>`;
+      return;
+    }
+    if ((PORTAL === 'pusat') !== isStaff()) {
+      const other = isStaff() ? 'pusat' : 'ibubapa';
+      app.innerHTML = `<div class="center"><div style="max-width:340px">
+        <strong style="color:var(--ink);font-size:18px">Akaun ini untuk ${esc(PORTAL_INFO[other].title)}</strong>
+        <p style="margin:6px 0 16px">${esc(S.profile?.email || '')} ialah akaun ${isStaff() ? 'pihak pusat' : 'ibu bapa'}. Sila guna portal yang betul.</p>
+        <a class="btn block" href="${portalUrl(other)}">Buka ${esc(PORTAL_INFO[other].title)}</a>
+        <button class="btn ghost block" style="margin-top:10px" data-act="logout">Log keluar dan guna akaun lain</button></div></div>`;
       return;
     }
     buildJI();
@@ -851,11 +884,15 @@
     bootData();
   }
 
-  sb.auth.onAuthStateChange((event, session) => {
-    if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
-    setTimeout(() => onSession(session), 0);
-  });
-  sb.auth.getSession().then(({ data }) => onSession(data.session)).catch(() => { S.authReady = true; render(); });
+  if (!PORTAL_INFO[PORTAL]) {
+    renderChooser();
+  } else {
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
+      setTimeout(() => onSession(session), 0);
+    });
+    sb.auth.getSession().then(({ data }) => onSession(data.session)).catch(() => { S.authReady = true; render(); });
+  }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

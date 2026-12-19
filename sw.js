@@ -1,10 +1,14 @@
 // Service worker: cangkerang aplikasi boleh dibuka tanpa talian.
 // Data Supabase TIDAK pernah disimpan dalam cache (data pelajar sensitif).
 // Tukar nombor ini setiap kali fail cangkerang berubah supaya cache lama dibuang.
-const VERSION = 'alfirdaus-v3';
+const VERSION = 'alfirdaus-v4';
 const SHELL = [
   './',
   'index.html',
+  'pusat/',
+  'ibubapa/',
+  'manifest-pusat.webmanifest',
+  'manifest-ibubapa.webmanifest',
   'css/app.css',
   'js/config.js',
   'js/app.js',
@@ -37,10 +41,10 @@ self.addEventListener('fetch', (e) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('./', copy));
+          caches.open(VERSION).then((c) => c.put(req.url.split('?')[0], copy));
           return res;
         })
-        .catch(() => caches.match('./'))
+        .catch(() => caches.match(req.url.split('?')[0]).then((hit) => hit || caches.match('./')))
     );
     return;
   }

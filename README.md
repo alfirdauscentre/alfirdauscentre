@@ -8,6 +8,16 @@ Sistem pengurusan pusat pengajian tahfiz dengan dua dashboard dalam satu aplikas
 
 Dibina untuk telefon dahulu (navigasi bawah, sasaran sentuh 44px+, boleh dipasang di skrin utama, cangkerang boleh dibuka tanpa talian). Pelanggan statik tanpa langkah pembinaan; backend ialah Supabase (Auth + Postgres + Row Level Security).
 
+## Pautan
+
+| Portal | Laluan |
+|---|---|
+| Pilihan portal | `/` |
+| Pihak pusat (pentadbir, ustaz) | `/pusat/` |
+| Ibu bapa | `/ibubapa/` |
+
+Ketiga-tiganya menggunakan kod yang sama; `pusat/index.html` dan `ibubapa/index.html` hanya menetapkan `window.PORTAL`. Akaun yang dibuka di portal yang salah diarahkan ke portal yang betul. Setiap portal boleh dipasang di skrin utama sebagai aplikasi berasingan.
+
 ## Struktur
 
 | Laluan | Fungsi |

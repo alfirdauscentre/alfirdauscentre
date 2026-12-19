@@ -245,6 +245,13 @@ details.fold > .inner { padding: 0 16px 16px; }
 .auth-brand h1 { font: 700 30px/1.15 'Amiri', Georgia, serif; margin-top: 14px; }
 .auth-brand .ar { font: 400 22px/1.4 'Amiri', serif; color: #E3C178; margin-top: 2px; }
 .auth-brand .sub { color: #A9C9BF; font-size: 14px; margin-top: 6px; }
+.auth-brand .portal-tag { display: inline-block; margin-top: 14px; padding: 5px 14px; border-radius: 999px; background: rgba(227,193,120,.18); color: #E3C178; font-size: 13px; font-weight: 700; }
+.portal-card { display: block; padding: 18px 20px; margin-bottom: 12px; border-radius: 18px; background: var(--g8); color: #fff; text-decoration: none; }
+.portal-card.alt { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); }
+.portal-card strong { display: block; font-size: 17px; }
+.portal-card span { display: block; font-size: 13px; opacity: .8; margin-top: 2px; }
+.auth-body .note a { color: var(--g6); font-weight: 700; }
+a.btn { text-decoration: none; }
 .auth-body { padding: 8px 20px calc(28px + var(--safe-b)); }
 .auth-body .note { font-size: 13px; color: var(--mut); margin-top: 12px; }
 .demo { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--line); display: grid; gap: 10px; }

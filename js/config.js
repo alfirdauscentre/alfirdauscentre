@@ -7,7 +7,7 @@ window.APP_CONFIG = {
   // Butang "Cuba demo" di skrin log masuk. Kosongkan senarai ini (DEMO: []) untuk membuangnya
   // apabila aplikasi mula digunakan dengan data sebenar.
   DEMO: [
-    { label: 'Demo pihak pusat', email: 'demo.pusat@example.com', password: 'Pusat533270!' },
-    { label: 'Demo ibu bapa', email: 'demo.ibubapa@example.com', password: 'Ibubapacf20bd!' }
+    { label: 'Masuk sebagai demo pihak pusat', portal: 'pusat', email: 'demo.pusat@example.com', password: 'Pusat533270!' },
+    { label: 'Masuk sebagai demo ibu bapa', portal: 'ibubapa', email: 'demo.ibubapa@example.com', password: 'Ibubapacf20bd!' }
   ]
 };
