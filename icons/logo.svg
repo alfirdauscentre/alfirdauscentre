@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Al Firdaus Centre">
+  <rect width="512" height="512" rx="112" fill="#0A3A33"/>
+  <path d="M136 392V236C136 160 200 118 256 96C312 118 376 160 376 236V392Z" fill="#0F4F45" stroke="#C9973A" stroke-width="12" stroke-linejoin="round"/>
+  <g transform="translate(256 190)" fill="#C9973A">
+    <rect x="-28" y="-28" width="56" height="56" rx="3"/>
+    <rect x="-28" y="-28" width="56" height="56" rx="3" transform="rotate(45)"/>
+  </g>
+  <circle cx="256" cy="190" r="10" fill="#0F4F45"/>
+  <path d="M256 374C228 356 190 350 160 356V270C190 264 228 270 256 288Z" fill="#F7F1DF"/>
+  <path d="M256 374C284 356 322 350 352 356V270C322 264 284 270 256 288Z" fill="#E9DFC0"/>
+  <path d="M256 288V374" stroke="#0A3A33" stroke-width="5" stroke-linecap="round"/>
+  <path d="M176 290c20-2 44 2 66 14M176 312c20-2 44 2 66 14M336 290c-20-2-44 2-66 14M336 312c-20-2-44 2-66 14" stroke="#0F4F45" stroke-opacity=".35" stroke-width="4" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,0 +1,801 @@
+/* Al Firdaus Centre - sistem pengurusan pusat tahfiz
+   Pelanggan statik (tanpa pembinaan) + Supabase (Auth, Postgres, RLS). */
+(() => {
+  'use strict';
+
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
+  const app = document.getElementById('app');
+
+  /* ---------- Utiliti ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = () => isoDate(new Date());
+  const monthStart = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
+  const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const shiftMonth = (s, n) => { const d = parseDate(s); d.setMonth(d.getMonth() + n); return monthStart(d); };
+  const fmtDate = (s, o = { day: 'numeric', month: 'short' }) => parseDate(s).toLocaleDateString('ms-MY', o);
+  const fmtMonth = (s) => parseDate(s).toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' });
+  const rm = (n) => 'RM ' + Number(n || 0).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sum = (a, f) => a.reduce((t, x) => t + Number(f(x) || 0), 0);
+  const byId = (list, id) => list.find((x) => x.id === id);
+  const hijri = () => {
+    try { return new Intl.DateTimeFormat('ms-MY-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); }
+    catch { return ''; }
+  };
+  const ageOf = (dob) => (dob ? Math.floor((Date.now() - parseDate(dob).getTime()) / 31557600000) : null);
+
+  const SURAH = ['Al-Fatihah', 'Al-Baqarah', 'Ali Imran', "An-Nisa'", "Al-Ma'idah", "Al-An'am", "Al-A'raf", 'Al-Anfal', 'At-Taubah', 'Yunus', 'Hud', 'Yusuf', "Ar-Ra'd", 'Ibrahim', 'Al-Hijr', 'An-Nahl', "Al-Isra'", 'Al-Kahf', 'Maryam', 'Taha', "Al-Anbiya'", 'Al-Hajj', "Al-Mu'minun", 'An-Nur', 'Al-Furqan', "Asy-Syu'ara'", 'An-Naml', 'Al-Qasas', "Al-'Ankabut", 'Ar-Rum', 'Luqman', 'As-Sajdah', 'Al-Ahzab', "Saba'", 'Fatir', 'Yasin', 'As-Saffat', 'Sad', 'Az-Zumar', 'Ghafir', 'Fussilat', 'Asy-Syura', 'Az-Zukhruf', 'Ad-Dukhan', 'Al-Jathiyah', 'Al-Ahqaf', 'Muhammad', 'Al-Fath', 'Al-Hujurat', 'Qaf', 'Az-Zariyat', 'At-Tur', 'An-Najm', 'Al-Qamar', 'Ar-Rahman', "Al-Waqi'ah", 'Al-Hadid', 'Al-Mujadalah', 'Al-Hasyr', 'Al-Mumtahanah', 'As-Saff', "Al-Jumu'ah", 'Al-Munafiqun', 'At-Taghabun', 'At-Talaq', 'At-Tahrim', 'Al-Mulk', 'Al-Qalam', 'Al-Haqqah', "Al-Ma'arij", 'Nuh', 'Al-Jinn', 'Al-Muzzammil', 'Al-Muddaththir', 'Al-Qiyamah', 'Al-Insan', 'Al-Mursalat', "An-Naba'", "An-Nazi'at", "'Abasa", 'At-Takwir', 'Al-Infitar', 'Al-Mutaffifin', 'Al-Insyiqaq', 'Al-Buruj', 'At-Tariq', "Al-A'la", 'Al-Ghasyiyah', 'Al-Fajr', 'Al-Balad', 'Asy-Syams', 'Al-Lail', 'Ad-Duha', 'Asy-Syarh', 'At-Tin', "Al-'Alaq", 'Al-Qadr', 'Al-Bayyinah', 'Az-Zalzalah', "Al-'Adiyat", "Al-Qari'ah", 'At-Takathur', "Al-'Asr", 'Al-Humazah', 'Al-Fil', 'Quraisy', "Al-Ma'un", 'Al-Kauthar', 'Al-Kafirun', 'An-Nasr', 'Al-Masad', 'Al-Ikhlas', 'Al-Falaq', 'An-Nas'];
+  const GRED = { mumtaz: 'Mumtaz', jayyid_jiddan: 'Jayyid jiddan', jayyid: 'Jayyid', maqbul: 'Maqbul', rasib: 'Rasib' };
+  const KIND = { sabaq: 'Sabaq', sabqi: 'Sabqi', manzil: 'Manzil' };
+  const KIND_LONG = { sabaq: 'Sabaq (hafazan baharu)', sabqi: 'Sabqi (ulangan dekat)', manzil: 'Manzil (ulangan jauh)' };
+  const HADIR = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak' };
+  const HADIR_LONG = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak hadir' };
+  const JUZ_LBL = { none: 'belum mula', sedang: 'sedang dihafaz', selesai: 'selesai' };
+
+  const ICON = {
+    home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14.2c2.5 0 4.5 2 4.5 4.8"/>',
+    book: '<path d="M12 6c-2-1.3-4.7-2-8-2v14c3.3 0 6 .7 8 2 2-1.3 4.7-2 8-2V4c-3.3 0-6 .7-8 2z"/><path d="M12 6v14"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.6-.8-1.6-1.2-2.8-1.2-1.6 0-2.7.8-2.7 2 0 3 5.6 1.2 5.6 4.2 0 1.2-1.1 2-2.9 2-1.2 0-2.3-.5-3-1.3M12 6.5V8m0 8v1.5"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+
+  /* ---------- Keadaan ---------- */
+  const S = {
+    user: null, profile: null, loading: true, error: '',
+    authMode: 'in', notice: '',
+    tab: 'home', rekod: 'hadir', childId: null,
+    month: monthStart(), attDate: today(), attHalaqah: '', search: '',
+    sheet: null,
+    d: { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [] }
+  };
+  let JI = {};
+  const isAdmin = () => S.profile?.role === 'admin';
+  const buildJI = () => {
+    JI = {};
+    for (const j of S.d.juz) (JI[j.student_id] ||= {})[j.juz] = j.status;
+  };
+  const juzDone = (sid) => Object.values(JI[sid] || {}).filter((v) => v === 'selesai').length;
+  const juzNow = (sid) => Object.entries(JI[sid] || {}).filter(([, v]) => v === 'sedang').map(([k]) => +k).sort((a, b) => a - b);
+  const halName = (id) => byId(S.d.halaqah, id)?.name || 'Tiada halaqah';
+  const stuName = (id) => byId(S.d.students, id)?.full_name || 'Pelajar';
+
+  /* ---------- Data ---------- */
+  async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+
+  const LOAD = {
+    students: async () => { S.d.students = await q(sb.from('students').select('*').order('full_name')); },
+    halaqah: async () => { S.d.halaqah = await q(sb.from('halaqah').select('*').order('name')); },
+    guardians: async () => { S.d.guardians = await q(sb.from('student_guardians').select('*')); },
+    profiles: async () => { S.d.profiles = await q(sb.from('profiles').select('id,full_name,email,phone,role').order('full_name')); },
+    juz: async () => { S.d.juz = await q(sb.from('juz_progress').select('*')); },
+    attendance: async () => { S.d.attendance = await q(sb.from('attendance').select('*').gte('attended_on', addDays(-60))); },
+    hafazan: async () => {
+      S.d.hafazan = await q(sb.from('hafazan_records').select('*')
+        .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(300));
+    },
+    fees: async () => { S.d.fees = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false })); },
+    ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
+  };
+  const loadKeys = (keys) => Promise.all(keys.map((k) => LOAD[k]()));
+  async function refresh(...keys) {
+    try { await loadKeys(keys); buildJI(); } catch (e) { fail(e); }
+  }
+
+  function friendly(e) {
+    const m = String(e?.message || e || '');
+    if (/Invalid login credentials/i.test(m)) return 'E-mel atau kata laluan salah.';
+    if (/Email not confirmed/i.test(m)) return 'Sila sahkan e-mel anda dahulu melalui pautan yang dihantar.';
+    if (/already registered/i.test(m)) return 'E-mel ini sudah berdaftar. Sila log masuk.';
+    if (/Password should be/i.test(m)) return 'Kata laluan terlalu lemah. Guna sekurang-kurangnya 8 aksara.';
+    if (/row-level security|permission denied/i.test(m)) return 'Anda tidak mempunyai kebenaran untuk tindakan ini.';
+    if (/duplicate key/i.test(m)) return 'Rekod ini sudah wujud.';
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Tiada sambungan internet. Cuba lagi.';
+    return m || 'Berlaku ralat. Cuba lagi.';
+  }
+  const fail = (e) => { console.error(e); toast(friendly(e), true); };
+  async function run(fn, okMsg) {
+    try { await fn(); if (okMsg) toast(okMsg); return true; } catch (e) { fail(e); return false; }
+  }
+
+  /* ---------- Toast & helaian ---------- */
+  let toastTimer;
+  function toast(msg, bad) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = 'toast'; }, 3400);
+  }
+
+  function openSheet(title, html, state) {
+    S.sheet = state || { type: 'plain' };
+    const el = $('#sheet');
+    el.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="grab"></div>
+      <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close" aria-label="Tutup">${icon('close')}</button></div>
+      <div class="sheet-body">${html}</div></div>`;
+    el.hidden = false;
+    document.body.classList.add('lock');
+  }
+  function closeSheet() {
+    S.sheet = null;
+    $('#sheet').hidden = true;
+    $('#sheet').innerHTML = '';
+    document.body.classList.remove('lock');
+  }
+  function updateSheetBody(html) {
+    const b = $('#sheet .sheet-body');
+    if (!b) return;
+    const y = b.scrollTop;
+    b.innerHTML = html;
+    b.scrollTop = y;
+  }
+  function refreshSheet() {
+    if (S.sheet?.type === 'student') updateSheetBody(studentSheetHtml(S.sheet.id));
+  }
+
+  /* ---------- Komponen kecil ---------- */
+  const optList = (items, sel, valueKey = 'id', labelKey = 'name') =>
+    items.map((o) => `<option value="${esc(o[valueKey])}"${o[valueKey] === sel ? ' selected' : ''}>${esc(o[labelKey])}</option>`).join('');
+
+  const strip = (sid) => `<div class="strip" aria-hidden="true">${Array.from({ length: 30 }, (_, i) => `<i class="${JI[sid]?.[i + 1] || ''}"></i>`).join('')}</div>`;
+
+  function juzGrid(sid, editable) {
+    const cells = Array.from({ length: 30 }, (_, i) => {
+      const n = i + 1;
+      const st = JI[sid]?.[n] || 'none';
+      const lbl = `Juzuk ${n}: ${JUZ_LBL[st]}`;
+      return editable
+        ? `<button type="button" class="juz ${st}" data-act="juz" data-sid="${sid}" data-juz="${n}" aria-label="${lbl}">${n}</button>`
+        : `<span class="juz ${st}" role="img" aria-label="${lbl}">${n}</span>`;
+    }).join('');
+    return `<div class="juz-grid${editable ? '' : ' sm'}" role="group" aria-label="Peta juzuk">${cells}</div>
+      <div class="legend"><span>Belum mula</span><span class="l-sedang">Sedang dihafaz</span><span class="l-selesai">Selesai</span></div>`;
+  }
+
+  const gradeBadge = (g) => `<span class="badge g-${g}">${GRED[g]}</span>`;
+  const empty = (title, text, btn = '') => `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}${btn}</div>`;
+
+  function hafRow(h, withName) {
+    return `<div class="row"><div class="grow">
+      <div class="t">${withName ? esc(stuName(h.student_id)) + ': ' : ''}${esc(h.surah)} ${h.ayat_from}-${h.ayat_to}</div>
+      <div class="s">${KIND[h.kind]}, ${fmtDate(h.recorded_on)}</div>
+      ${h.teacher_note ? `<div class="s">${esc(h.teacher_note)}</div>` : ''}
+    </div>${gradeBadge(h.grade)}</div>`;
+  }
+
+  function annList(limit) {
+    const list = S.d.ann.slice(0, limit);
+    if (!list.length) return empty('Tiada pengumuman', 'Pengumuman daripada pusat akan dipaparkan di sini.');
+    return `<div class="panel">${list.map((a) => `<div class="ann"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(a.created_at.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}</div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>`;
+  }
+
+  function attRate(sid) {
+    const since = addDays(-30);
+    const r = S.d.attendance.filter((a) => a.student_id === sid && a.attended_on >= since);
+    if (!r.length) return null;
+    return Math.round((100 * r.filter((a) => a.status === 'hadir' || a.status === 'lewat').length) / r.length);
+  }
+
+  /* ---------- Paparan: log masuk ---------- */
+  function renderAuth() {
+    const reg = S.authMode === 'up';
+    app.innerHTML = `<div class="auth">
+      <div class="auth-brand">
+        <img src="icons/logo.svg" width="84" height="84" alt="Logo Al Firdaus Centre">
+        <h1>Al Firdaus Centre</h1>
+        <p class="ar" lang="ar" dir="rtl">مركز الفردوس</p>
+        <p class="sub">Pengurusan pusat pengajian tahfiz</p>
+      </div>
+      <div class="auth-body">
+        <div class="seg" style="margin:18px 0 0" role="group" aria-label="Pilih tindakan">
+          <button type="button" data-act="authMode" data-mode="in" aria-pressed="${!reg}">Log masuk</button>
+          <button type="button" data-act="authMode" data-mode="up" aria-pressed="${reg}">Daftar ibu bapa</button>
+        </div>
+        <form data-form="auth" novalidate>
+          ${reg ? `<label class="f"><span>Nama penuh</span><input name="full_name" autocomplete="name" required></label>` : ''}
+          <label class="f"><span>E-mel</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" required></label>
+          <label class="f"><span>Kata laluan</span><input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" minlength="8" required></label>
+          ${S.notice ? `<p class="msg" role="status">${esc(S.notice)}</p>` : ''}
+          <button class="btn block" type="submit">${reg ? 'Daftar akaun' : 'Log masuk'}</button>
+        </form>
+        <p class="note">${reg
+          ? 'Akaun ini untuk ibu bapa atau penjaga. Selepas mendaftar, pihak pusat akan memautkan akaun anda kepada anak anda.'
+          : 'Belum ada akaun? Pilih “Daftar ibu bapa”. Akaun pihak pusat disediakan oleh pentadbir.'}</p>
+      </div></div>`;
+  }
+
+  /* ---------- Kerangka selepas log masuk ---------- */
+  const ADMIN_TABS = [['home', 'Ringkasan', 'home'], ['students', 'Pelajar', 'users'], ['rekod', 'Rekod', 'book'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
+  const PARENT_TABS = [['home', 'Anak', 'home'], ['hafazan', 'Hafazan', 'book'], ['hadir', 'Kehadiran', 'cal'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
+
+  function render() {
+    if (!S.user) {
+      if (S.authReady) renderAuth();
+      else app.innerHTML = '<div class="center"><div><div class="spin"></div>Memuatkan…</div></div>';
+      return;
+    }
+    if (S.loading) { app.innerHTML = '<div class="center"><div><div class="spin"></div>Memuatkan data…</div></div>'; return; }
+    if (S.error) {
+      app.innerHTML = `<div class="center"><div><strong style="color:var(--ink)">Data tidak dapat dimuatkan</strong><p style="margin:6px 0 16px">${esc(S.error)}</p>
+        <button class="btn" data-act="reload">Cuba lagi</button> <button class="btn ghost" data-act="logout">Log keluar</button></div></div>`;
+      return;
+    }
+    buildJI();
+    const admin = isAdmin();
+    const tabs = admin ? ADMIN_TABS : PARENT_TABS;
+    if (!tabs.some((t) => t[0] === S.tab)) S.tab = 'home';
+    const y = window.scrollY;
+    app.innerHTML = `<div class="shell">
+      <div class="side">
+        <header class="top">
+          <img src="icons/logo.svg" width="38" height="38" alt="">
+          <div class="name"><strong>Al Firdaus Centre</strong><span>${admin ? 'Pihak pusat' : 'Portal ibu bapa'}</span></div>
+          <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
+        </header>
+        <nav class="tabs" aria-label="Menu utama">
+          ${tabs.map(([k, label, ic]) => `<button class="tab" data-act="tab" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`).join('')}
+        </nav>
+      </div>
+      <main id="view" tabindex="-1">${(admin ? ADMIN_VIEWS : PARENT_VIEWS)[S.tab]()}</main>
+    </div>`;
+    window.scrollTo(0, y);
+  }
+
+  /* ---------- Paparan: pihak pusat ---------- */
+  const ADMIN_VIEWS = {
+    home() {
+      const aktif = S.d.students.filter((s) => s.status === 'aktif');
+      const aktifIds = new Set(aktif.map((s) => s.id));
+      const t = today();
+      const todayAtt = S.d.attendance.filter((a) => a.attended_on === t && aktifIds.has(a.student_id));
+      const hadir = todayAtt.filter((a) => a.status === 'hadir' || a.status === 'lewat').length;
+      const m = monthStart();
+      const feeM = S.d.fees.filter((f) => f.period === m);
+      const unpaid = feeM.filter((f) => f.status !== 'dibayar');
+      const juzTotal = sum(aktif, (s) => juzDone(s.id));
+      const hj = hijri();
+
+      const groups = [...S.d.halaqah.map((h) => ({ id: h.id, name: h.name })), { id: null, name: 'Tanpa halaqah' }]
+        .map((g) => {
+          const ids = aktif.filter((s) => (s.halaqah_id || null) === g.id).map((s) => s.id);
+          if (!ids.length) return '';
+          const h = todayAtt.filter((a) => ids.includes(a.student_id) && (a.status === 'hadir' || a.status === 'lewat')).length;
+          const rec = todayAtt.filter((a) => ids.includes(a.student_id)).length;
+          return `<div class="row"><div class="grow"><div class="t">${esc(g.name)}</div>
+            <div class="s">${rec ? `${h} daripada ${ids.length} hadir` : 'Belum direkod'}</div>
+            <div class="bar" aria-hidden="true"><i style="width:${Math.round((100 * h) / ids.length)}%"></i></div></div></div>`;
+        }).join('');
+
+      return `<div class="today"><div class="g">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+          ${hj ? `<div class="h">${esc(hj)}</div>` : ''}</div>
+        <div class="panel"><dl class="ledger">
+          <div><dt>Pelajar aktif</dt><dd>${aktif.length}</dd></div>
+          <div><dt>Hadir hari ini</dt><dd>${todayAtt.length ? `${hadir}<small> / ${aktif.length}</small>` : '<small>Belum direkod</small>'}</dd></div>
+          <div><dt>Yuran belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>
+          <div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div>
+        </dl></div>
+        ${aktif.length && !todayAtt.length ? `<div class="panel pad"><div class="t">Kehadiran hari ini belum direkod</div><p class="s" style="margin:2px 0 12px">Rekod mengambil masa kurang seminit.</p><button class="btn block" data-act="goRekod">Rekod kehadiran</button></div>` : ''}
+        <h2 class="sec-title">Kehadiran mengikut halaqah</h2>
+        <div class="panel">${groups || empty('Belum ada pelajar', 'Tambah pelajar dan halaqah untuk mula.')}</div>
+        <h2 class="sec-title">Hafazan terkini</h2>
+        <div class="panel">${S.d.hafazan.length ? S.d.hafazan.slice(0, 6).map((h) => hafRow(h, true)).join('') : empty('Belum ada rekod hafazan', 'Rekod sabaq, sabqi dan manzil di tab Rekod.')}</div>
+        <h2 class="sec-title">Pengumuman</h2>${annList(2)}`;
+    },
+
+    students() {
+      return `<div class="page-head"><h1>Pelajar</h1><p class="sub">${S.d.students.length} pelajar didaftarkan</p></div>
+        <div class="search"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"></div>
+        <div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>
+        <div class="panel" id="studentList">${studentList()}</div>`;
+    },
+
+    rekod() {
+      return `<div class="page-head"><h1>Rekod harian</h1></div>
+        <div class="seg" role="group" aria-label="Jenis rekod">
+          <button data-act="recTab" data-r="hadir" aria-pressed="${S.rekod === 'hadir'}">Kehadiran</button>
+          <button data-act="recTab" data-r="hafazan" aria-pressed="${S.rekod === 'hafazan'}">Hafazan</button>
+        </div>${S.rekod === 'hadir' ? attendanceView() : hafazanForm()}`;
+    },
+
+    fees() {
+      const feeM = S.d.fees.filter((f) => f.period === S.month);
+      const paid = feeM.filter((f) => f.status === 'dibayar');
+      const unpaid = feeM.filter((f) => f.status !== 'dibayar');
+      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id)).length;
+      const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
+        <div class="s">${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div></div>
+        ${f.status === 'dibayar'
+          ? `<button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
+          : `<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div>`;
+      return `<div class="page-head"><h1>Yuran</h1></div>
+        <div class="month-nav"><button class="icon-btn" data-act="feeMonth" data-n="-1" aria-label="Bulan sebelum">‹</button><strong>${esc(fmtMonth(S.month))}</strong><button class="icon-btn" data-act="feeMonth" data-n="1" aria-label="Bulan seterusnya">›</button></div>
+        <div class="panel"><dl class="ledger">
+          <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
+          <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
+        ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
+        ${unpaid.length ? `<h2 class="sec-title">Belum dijelaskan</h2><div class="panel">${unpaid.map(row).join('')}</div>` : ''}
+        ${paid.length ? `<h2 class="sec-title">Telah dibayar</h2><div class="panel">${paid.map(row).join('')}</div>` : ''}
+        ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
+    },
+
+    more() {
+      const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
+      return `<div class="page-head"><h1>Lagi</h1></div>
+        <details class="fold"><summary>Pengumuman</summary><div class="inner">
+          <form data-form="announcement">
+            <label class="f"><span>Tajuk</span><input name="title" required maxlength="120"></label>
+            <label class="f"><span>Mesej</span><textarea name="body" required></textarea></label>
+            <button class="btn block" type="submit">Hantar pengumuman</button>
+          </form>
+          ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(a.created_at.slice(0, 10))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
+        </div></details>
+        <details class="fold"><summary>Halaqah (${S.d.halaqah.length})</summary><div class="inner">
+          <form data-form="halaqah">
+            <label class="f"><span>Nama halaqah</span><input name="name" required maxlength="80"></label>
+            <div class="two"><label class="f"><span>Ustaz / ustazah</span><input name="teacher_name"></label>
+            <label class="f"><span>Jadual</span><input name="schedule" placeholder="Cth: Ahad-Khamis, 8 pagi"></label></div>
+            <button class="btn block" type="submit">Tambah halaqah</button>
+          </form>
+          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([h.teacher_name, h.schedule].filter(Boolean).join(', ') || 'Tiada butiran')}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
+        </div></details>
+        <details class="fold"><summary>Ibu bapa berdaftar (${parents.length})</summary><div class="inner">
+          ${parents.length ? `<div class="panel" style="margin:0">${parents.map((p) => {
+            const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).map((g) => stuName(g.student_id));
+            return `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div>
+              <div class="s">${kids.length ? 'Anak: ' + esc(kids.join(', ')) : 'Belum dipautkan kepada pelajar'}</div></div></div>`;
+          }).join('')}</div><p class="hint" style="margin-top:10px">Untuk memautkan, buka pelajar di tab Pelajar dan pilih ibu bapa.</p>` : '<p class="hint">Belum ada ibu bapa mendaftar.</p>'}
+        </div></details>
+        ${accountBlock()}`;
+    }
+  };
+
+  function studentList() {
+    const term = S.search.trim().toLowerCase();
+    const list = S.d.students.filter((s) => !term || s.full_name.toLowerCase().includes(term));
+    if (!list.length) {
+      return term ? empty('Tiada padanan', `Tiada pelajar bernama “${S.search}”.`)
+        : empty('Belum ada pelajar', 'Tambah pelajar pertama untuk mula merekod hafazan dan kehadiran.');
+    }
+    return list.map((s) => {
+      const done = juzDone(s.id);
+      return `<button class="row" data-act="student" data-id="${s.id}" style="flex-wrap:wrap;gap:8px 12px">
+        <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(halName(s.halaqah_id))}${s.status !== 'aktif' ? `, ${esc(s.status)}` : ''}</div></div>
+        <div class="right s num">${done} juzuk</div>
+        <div style="flex-basis:100%">${strip(s.id)}</div></button>`;
+    }).join('');
+  }
+
+  function attendanceView() {
+    const date = S.attDate;
+    const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || s.halaqah_id === S.attHalaqah));
+    const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
+    const done = list.filter((s) => rec.has(s.id)).length;
+    return `<div style="margin:12px 16px 0" class="two">
+        <label class="f" style="margin:0"><span>Tarikh</span><input type="date" id="attDate" value="${date}" max="${today()}"></label>
+        <label class="f" style="margin:0"><span>Halaqah</span><select id="attHal"><option value="">Semua</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
+      <div style="margin:12px 16px 0;display:flex;align-items:center;gap:12px"><div class="grow s">${done} daripada ${list.length} direkod</div>
+        ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
+      <div class="panel">${list.length ? list.map((s) => `<div class="att"><div class="t">${esc(s.full_name)}</div>
+        <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${Object.keys(HADIR).map((k) =>
+          `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR[k]}</button>`).join('')}</div></div>`).join('')
+        : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>`;
+  }
+
+  function hafazanForm() {
+    const aktif = S.d.students.filter((s) => s.status === 'aktif');
+    if (!aktif.length) return empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar dahulu.');
+    return `<form class="panel pad" data-form="hafazan" id="hafForm">
+        <label class="f" style="margin-top:0"><span>Pelajar</span><select name="student_id" required><option value="">Pilih pelajar</option>${optList(aktif, S.lastStudent, 'id', 'full_name')}</select></label>
+        <div class="two"><label class="f"><span>Jenis</span><select name="kind">${Object.entries(KIND_LONG).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label class="f"><span>Tarikh</span><input type="date" name="recorded_on" value="${today()}" max="${today()}" required></label></div>
+        <label class="f"><span>Surah</span><input name="surah" list="surahList" required autocomplete="off" placeholder="Taip untuk mencari"></label>
+        <datalist id="surahList">${SURAH.map((s) => `<option value="${esc(s)}"></option>`).join('')}</datalist>
+        <div class="two"><label class="f"><span>Ayat dari</span><input name="ayat_from" type="number" inputmode="numeric" min="1" required></label>
+        <label class="f"><span>Ayat hingga</span><input name="ayat_to" type="number" inputmode="numeric" min="1" required></label></div>
+        <label class="f"><span>Gred</span><select name="grade">${Object.entries(GRED).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label class="f"><span>Catatan ustaz (pilihan)</span><textarea name="teacher_note" rows="2"></textarea></label>
+        <button class="btn block" type="submit">Simpan rekod</button></form>
+      <h2 class="sec-title">Rekod terkini</h2><div class="panel">${S.d.hafazan.slice(0, 8).map((h) => hafRow(h, true)).join('') || empty('Belum ada rekod', 'Rekod pertama anda akan muncul di sini.')}</div>`;
+  }
+
+  function studentForm(s) {
+    return `<form data-form="student"><input type="hidden" name="id" value="${s?.id || ''}">
+      <label class="f"><span>Nama penuh</span><input name="full_name" required value="${esc(s?.full_name)}" autocomplete="off"></label>
+      <div class="two"><label class="f"><span>Tarikh lahir</span><input type="date" name="date_of_birth" value="${s?.date_of_birth || ''}" max="${today()}"></label>
+      <label class="f"><span>Tarikh daftar</span><input type="date" name="enrolled_at" value="${s?.enrolled_at || today()}"></label></div>
+      <label class="f"><span>Halaqah</span><select name="halaqah_id"><option value="">Tiada</option>${optList(S.d.halaqah, s?.halaqah_id)}</select></label>
+      ${s ? `<label class="f"><span>Status</span><select name="status">${['aktif', 'tamat', 'berhenti'].map((v) => `<option value="${v}"${s.status === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label>` : ''}
+      <label class="f"><span>Catatan (pilihan)</span><textarea name="notes" rows="2">${esc(s?.notes)}</textarea></label>
+      <button class="btn block" type="submit">${s ? 'Simpan perubahan' : 'Tambah pelajar'}</button></form>`;
+  }
+
+  function studentSheetHtml(id) {
+    const s = byId(S.d.students, id);
+    if (!s) return empty('Pelajar tidak ditemui', 'Rekod ini mungkin telah dipadam.');
+    const links = S.d.guardians.filter((g) => g.student_id === id);
+    const linked = new Set(links.map((l) => l.guardian_id));
+    const avail = S.d.profiles.filter((p) => p.role === 'penjaga' && !linked.has(p.id));
+    const recs = S.d.hafazan.filter((h) => h.student_id === id).slice(0, 5);
+    const age = ageOf(s.date_of_birth);
+    return `<p class="s">${esc(halName(s.halaqah_id))}${age !== null ? `, ${age} tahun` : ''} <span class="badge ${s.status === 'aktif' ? 'ok' : 'warn'}">${esc(s.status)}</span></p>
+      <h3>Peta juzuk (${juzDone(id)} selesai)</h3>
+      <p class="hint" style="margin-bottom:10px">Ketik sekali untuk “sedang dihafaz”, dua kali untuk “selesai”, tiga kali untuk kosongkan.</p>
+      ${juzGrid(id, true)}
+      <h3>Ibu bapa atau penjaga</h3>
+      <div class="panel">${links.length ? links.map((l) => {
+        const p = byId(S.d.profiles, l.guardian_id);
+        return `<div class="row"><div class="grow"><div class="t">${esc(p?.full_name || p?.email || 'Penjaga')}</div><div class="s">${esc(l.relationship || 'Penjaga')}${p?.phone ? `, ${esc(p.phone)}` : ''}</div></div>
+          <button class="btn danger sm" data-act="rmGuardian" data-sid="${id}" data-gid="${l.guardian_id}">Buang</button></div>`;
+      }).join('') : '<p class="hint" style="padding:12px 0">Belum dipautkan kepada sesiapa.</p>'}</div>
+      ${avail.length ? `<form data-form="guardian" class="two" style="align-items:end"><input type="hidden" name="student_id" value="${id}">
+        <label class="f" style="margin-top:8px"><span>Pautkan ibu bapa</span><select name="guardian_id" required>${avail.map((p) => `<option value="${p.id}">${esc(p.full_name || p.email)}</option>`).join('')}</select></label>
+        <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
+        <button class="btn block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>`
+        : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}
+      <h3>Hafazan terkini</h3><div class="panel">${recs.map((h) => hafRow(h, false)).join('') || '<p class="hint" style="padding:12px 0">Belum ada rekod.</p>'}</div>
+      <div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>`;
+  }
+
+  /* ---------- Paparan: ibu bapa ---------- */
+  const myKids = () => S.d.students;
+  function currentChild() {
+    const kids = myKids();
+    if (!kids.length) return null;
+    return byId(kids, S.childId) || kids[0];
+  }
+  function childSwitcher() {
+    const kids = myKids();
+    if (kids.length < 2) return '';
+    const c = currentChild();
+    return `<div class="chips" role="group" aria-label="Pilih anak">${kids.map((k) => `<button class="chip" data-act="child" data-id="${k.id}" aria-pressed="${k.id === c.id}">${esc(k.full_name.split(' ')[0])}</button>`).join('')}</div>`;
+  }
+  const noChild = () => `<div class="page-head"><h1>Belum ada anak dipautkan</h1></div>` +
+    empty('Akaun anda belum dipautkan', `Minta pihak pusat memautkan akaun ${S.profile?.email || 'anda'} kepada anak anda. Selepas itu tekan butang muat semula.`,
+      '<button class="btn" data-act="reload">Muat semula</button>');
+
+  const PARENT_VIEWS = {
+    home() {
+      const c = currentChild();
+      if (!c) return noChild();
+      const rate = attRate(c.id);
+      const m = monthStart();
+      const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m);
+      const now = juzNow(c.id);
+      return `${childSwitcher()}
+        <div class="panel"><div class="child-head"><div class="avatar" aria-hidden="true">${esc(c.full_name.trim()[0] || '?')}</div>
+          <div class="grow"><h1 style="font:700 24px/1.2 'Amiri',Georgia,serif">${esc(c.full_name)}</h1><div class="s">${esc(halName(c.halaqah_id))}</div></div></div></div>
+        <div class="panel"><dl class="ledger">
+          <div><dt>Juzuk selesai</dt><dd>${juzDone(c.id)}<small> / 30</small></dd></div>
+          <div><dt>Sedang dihafaz</dt><dd style="font-size:20px">${now.length ? 'Juzuk ' + now.join(', ') : '<small>Belum ditetapkan</small>'}</dd></div>
+          <div><dt>Kehadiran 30 hari</dt><dd>${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</dd></div>
+          <div><dt>Yuran ${esc(fmtMonth(m).split(' ')[0])}</dt><dd style="font-size:20px">${fee ? (fee.status === 'dibayar' ? '<span class="badge ok">Dibayar</span>' : `<span class="badge bad">${rm(fee.amount)}</span>`) : '<small>Belum dijana</small>'}</dd></div>
+        </dl></div>
+        <h2 class="sec-title">Peta juzuk</h2><div class="panel pad">${juzGrid(c.id, false)}</div>
+        <h2 class="sec-title">Hafazan terkini</h2><div class="panel">${S.d.hafazan.filter((h) => h.student_id === c.id).slice(0, 4).map((h) => hafRow(h, false)).join('') || empty('Belum ada rekod hafazan', 'Rekod daripada ustaz akan dipaparkan di sini.')}</div>
+        <h2 class="sec-title">Pengumuman</h2>${annList(2)}`;
+    },
+
+    hafazan() {
+      const c = currentChild();
+      if (!c) return noChild();
+      const list = S.d.hafazan.filter((h) => h.student_id === c.id);
+      let last = '';
+      const body = list.map((h) => {
+        const head = h.recorded_on !== last ? `<div class="s" style="padding-top:14px;font-weight:700">${esc(fmtDate(h.recorded_on, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>` : '';
+        last = h.recorded_on;
+        return head + hafRow(h, false);
+      }).join('');
+      return `<div class="page-head"><h1>Hafazan</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
+        <div class="panel">${body || empty('Belum ada rekod hafazan', 'Rekod sabaq, sabqi dan manzil akan muncul selepas ustaz mengisinya.')}</div>`;
+    },
+
+    hadir() {
+      const c = currentChild();
+      if (!c) return noChild();
+      const since = addDays(-30);
+      const list = S.d.attendance.filter((a) => a.student_id === c.id && a.attended_on >= since).sort((a, b) => b.attended_on.localeCompare(a.attended_on));
+      const n = (k) => list.filter((a) => a.status === k).length;
+      return `<div class="page-head"><h1>Kehadiran</h1><p class="sub">${esc(c.full_name)}, 30 hari lepas</p></div>${childSwitcher()}
+        <div class="counts">${Object.keys(HADIR).map((k) => `<div><b>${n(k)}</b><span>${HADIR_LONG[k]}</span></div>`).join('')}</div>
+        <div class="panel">${list.length ? list.map((a) => `<div class="row"><div class="grow t">${esc(fmtDate(a.attended_on, { weekday: 'long', day: 'numeric', month: 'short' }))}</div>
+          <span class="badge ${a.status === 'hadir' ? 'ok' : a.status === 'lewat' ? 'warn' : a.status === 'sakit' ? 'info' : 'bad'}">${HADIR_LONG[a.status]}</span></div>`).join('')
+          : empty('Belum ada rekod kehadiran', 'Kehadiran direkod oleh pihak pusat setiap hari.')}</div>`;
+    },
+
+    fees() {
+      const c = currentChild();
+      if (!c) return noChild();
+      const list = S.d.fees.filter((f) => f.student_id === c.id);
+      const owed = sum(list.filter((f) => f.status !== 'dibayar'), (f) => f.amount);
+      return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
+        <div class="panel pad"><div class="s">Belum dijelaskan</div><div style="font-size:28px;font-weight:700">${rm(owed)}</div>
+        ${owed ? '<p class="s" style="margin-top:4px">Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.</p>' : '<p class="s" style="margin-top:4px">Tiada tunggakan. Terima kasih.</p>'}</div>
+        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(fmtMonth(f.period))}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div></div>
+          <span class="badge ${f.status === 'dibayar' ? 'ok' : 'bad'}">${f.status === 'dibayar' ? 'Dibayar' : 'Belum bayar'}</span></div>`).join('')
+          : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
+    },
+
+    more() {
+      return `<div class="page-head"><h1>Lagi</h1></div>
+        <h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`;
+    }
+  };
+
+  /* ---------- Akaun, pasang aplikasi ---------- */
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (S.user && !S.loading && S.tab === 'more') render(); });
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  function accountBlock() {
+    const p = S.profile || {};
+    return `<details class="fold"><summary>Akaun saya</summary><div class="inner">
+        <form data-form="profile">
+          <label class="f" style="margin-top:0"><span>Nama</span><input name="full_name" required value="${esc(p.full_name)}" autocomplete="name"></label>
+          <label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(p.phone)}" autocomplete="tel"></label>
+          <p class="hint" style="margin-top:10px">E-mel: ${esc(p.email || S.user?.email || '')}</p>
+          <button class="btn block" type="submit">Simpan</button>
+        </form></div></details>
+      ${!standalone() ? `<div class="panel pad"><div class="t">Pasang di skrin utama</div>
+        ${installEvt ? '<p class="s" style="margin:2px 0 12px">Buka terus seperti aplikasi biasa, tanpa pelayar.</p><button class="btn block" data-act="install">Pasang aplikasi</button>'
+          : isIOS() ? '<p class="s" style="margin-top:2px">Di Safari, ketik butang Kongsi, kemudian pilih “Tambah ke Skrin Utama”.</p>'
+          : '<p class="s" style="margin-top:2px">Di Chrome, buka menu pelayar dan pilih “Pasang aplikasi” atau “Tambah ke skrin utama”.</p>'}</div>` : ''}
+      <div style="margin:12px 16px 0"><button class="btn ghost block" data-act="logout">Log keluar</button></div>`;
+  }
+
+  /* ---------- Tindakan (klik) ---------- */
+  const ACT = {
+    tab(el) { S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
+    goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
+    authMode(el) { S.authMode = el.dataset.mode; S.notice = ''; renderAuth(); },
+    close() { closeSheet(); },
+    child(el) { S.childId = el.dataset.id; render(); },
+    recTab(el) { S.rekod = el.dataset.r; render(); },
+    async reload() { await bootData(); },
+    async logout() {
+      await sb.auth.signOut();
+      S.user = null; S.profile = null; S.d = { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [] };
+      S.tab = 'home'; closeSheet(); render();
+    },
+    async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
+
+    student(el) { openSheet(stuName(el.dataset.id), studentSheetHtml(el.dataset.id), { type: 'student', id: el.dataset.id }); },
+    newStudent() { openSheet('Pelajar baharu', studentForm(null)); },
+    editStudent(el) { const s = byId(S.d.students, el.dataset.id); openSheet('Sunting pelajar', studentForm(s)); },
+    async delStudent(el) {
+      const id = el.dataset.id;
+      if (!confirm(`Padam ${stuName(id)}? Semua rekod hafazan, kehadiran dan yuran pelajar ini akan turut dipadam.`)) return;
+      if (await run(() => q(sb.from('students').delete().eq('id', id)), 'Pelajar dipadam')) {
+        await refresh('students', 'guardians', 'juz', 'attendance', 'hafazan', 'fees');
+        closeSheet(); render();
+      }
+    },
+    async juz(el) {
+      const sid = el.dataset.sid; const n = +el.dataset.juz;
+      const cur = JI[sid]?.[n];
+      let ok;
+      if (!cur) ok = await run(() => q(sb.from('juz_progress').upsert({ student_id: sid, juz: n, status: 'sedang', updated_at: new Date().toISOString() })));
+      else if (cur === 'sedang') ok = await run(() => q(sb.from('juz_progress').upsert({ student_id: sid, juz: n, status: 'selesai', updated_at: new Date().toISOString() })));
+      else ok = await run(() => q(sb.from('juz_progress').delete().eq('student_id', sid).eq('juz', n)));
+      if (ok) { await refresh('juz'); refreshSheet(); }
+    },
+    async rmGuardian(el) {
+      if (!confirm('Buang pautan ibu bapa ini daripada pelajar?')) return;
+      if (await run(() => q(sb.from('student_guardians').delete().eq('student_id', el.dataset.sid).eq('guardian_id', el.dataset.gid)), 'Pautan dibuang')) {
+        await refresh('guardians'); refreshSheet();
+      }
+    },
+
+    async att(el) {
+      const sid = el.dataset.sid; const st = el.dataset.st;
+      if (await run(() => q(sb.from('attendance').upsert({ student_id: sid, attended_on: S.attDate, status: st }, { onConflict: 'student_id,attended_on' })))) {
+        const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === S.attDate);
+        if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: S.attDate, status: st });
+        render();
+      }
+    },
+    async attAll() {
+      const rec = new Set(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => a.student_id));
+      const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || s.halaqah_id === S.attHalaqah) && !rec.has(s.id))
+        .map((s) => ({ student_id: s.id, attended_on: S.attDate, status: 'hadir' }));
+      if (!rows.length) return;
+      if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on' })), `${rows.length} pelajar ditandakan hadir`)) {
+        await loadAttendanceFor(S.attDate); render();
+      }
+    },
+
+    feeMonth(el) { S.month = shiftMonth(S.month, +el.dataset.n); render(); },
+    genFees() {
+      openSheet('Jana yuran', `<p class="s">Yuran akan dicipta untuk setiap pelajar aktif yang belum ada yuran bagi ${esc(fmtMonth(S.month))}.</p>
+        <form data-form="genFees"><label class="f"><span>Jumlah sebulan (RM)</span>
+        <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(localGet('fee_amount') || '')}"></label>
+        <button class="btn block" type="submit">Jana yuran</button></form>`);
+    },
+    async feePay(el) {
+      if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today() }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
+    },
+    async feeUnpay(el) {
+      if (!confirm('Batalkan status dibayar untuk yuran ini?')) return;
+      if (await run(() => q(sb.from('fees').update({ status: 'belum_bayar', paid_on: null }).eq('id', el.dataset.id)), 'Status dikembalikan')) { await refresh('fees'); render(); }
+    },
+    async annDel(el) {
+      if (!confirm('Padam pengumuman ini?')) return;
+      if (await run(() => q(sb.from('announcements').delete().eq('id', el.dataset.id)), 'Pengumuman dipadam')) { await refresh('ann'); keepOpen(render); }
+    },
+    async halDel(el) {
+      if (!confirm('Padam halaqah ini? Pelajar di dalamnya akan menjadi “tanpa halaqah”.')) return;
+      if (await run(() => q(sb.from('halaqah').delete().eq('id', el.dataset.id)), 'Halaqah dipadam')) { await refresh('halaqah', 'students'); keepOpen(render); }
+    }
+  };
+
+  /* Pastikan bahagian <details> yang terbuka kekal terbuka selepas render semula */
+  function keepOpen(fn) {
+    const open = [...document.querySelectorAll('details.fold')].map((d) => d.open);
+    fn();
+    document.querySelectorAll('details.fold').forEach((d, i) => { d.open = !!open[i]; });
+  }
+
+  const localGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const localSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* abaikan */ } };
+
+  async function loadAttendanceFor(date) {
+    try {
+      const rows = await q(sb.from('attendance').select('*').eq('attended_on', date));
+      S.d.attendance = S.d.attendance.filter((a) => a.attended_on !== date).concat(rows);
+    } catch (e) { fail(e); }
+  }
+
+  /* ---------- Borang ---------- */
+  const val = (fd, k) => { const v = fd.get(k); return typeof v === 'string' ? v.trim() : v; };
+  const nul = (v) => (v === '' || v == null ? null : v);
+
+  const FORM = {
+    async auth(f) {
+      const fd = new FormData(f);
+      const email = val(fd, 'email'); const password = fd.get('password');
+      if (!email || !password) { toast('Isi e-mel dan kata laluan.', true); return; }
+      if (S.authMode === 'up') {
+        if (password.length < 8) { toast('Kata laluan sekurang-kurangnya 8 aksara.', true); return; }
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: val(fd, 'full_name') } } });
+        if (error) throw error;
+        if (!data.session) {
+          S.authMode = 'in';
+          S.notice = 'Pendaftaran berjaya. Semak e-mel anda untuk pautan pengesahan, kemudian log masuk.';
+          renderAuth();
+        }
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+    },
+    async student(f) {
+      const fd = new FormData(f);
+      const row = {
+        full_name: val(fd, 'full_name'), date_of_birth: nul(val(fd, 'date_of_birth')), enrolled_at: nul(val(fd, 'enrolled_at')) || today(),
+        halaqah_id: nul(val(fd, 'halaqah_id')), notes: nul(val(fd, 'notes'))
+      };
+      const id = val(fd, 'id');
+      if (id) row.status = val(fd, 'status');
+      const ok = await run(() => q(id ? sb.from('students').update(row).eq('id', id) : sb.from('students').insert(row)), id ? 'Perubahan disimpan' : 'Pelajar ditambah');
+      if (ok) {
+        await refresh('students');
+        if (id) { openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id }); } else closeSheet();
+        render();
+      }
+    },
+    async guardian(f) {
+      const fd = new FormData(f);
+      const ok = await run(() => q(sb.from('student_guardians').insert({ student_id: val(fd, 'student_id'), guardian_id: val(fd, 'guardian_id'), relationship: val(fd, 'relationship') })), 'Ibu bapa dipautkan');
+      if (ok) { await refresh('guardians'); refreshSheet(); }
+    },
+    async hafazan(f) {
+      const fd = new FormData(f);
+      const from = +fd.get('ayat_from'); const to = +fd.get('ayat_to');
+      if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
+      if (!(from > 0) || to < from) { toast('Ayat “hingga” mesti sama atau lebih besar daripada ayat “dari”.', true); return; }
+      const row = { student_id: val(fd, 'student_id'), kind: val(fd, 'kind'), recorded_on: val(fd, 'recorded_on'), surah: val(fd, 'surah'), ayat_from: from, ayat_to: to, grade: val(fd, 'grade'), teacher_note: nul(val(fd, 'teacher_note')) };
+      if (await run(() => q(sb.from('hafazan_records').insert(row)), 'Rekod hafazan disimpan')) {
+        S.lastStudent = row.student_id;
+        await refresh('hafazan'); render();
+      }
+    },
+    async genFees(f) {
+      const amt = Number(new FormData(f).get('amount'));
+      if (!(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
+      const have = new Set(S.d.fees.filter((x) => x.period === S.month).map((x) => x.student_id));
+      const rows = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id)).map((s) => ({ student_id: s.id, period: S.month, amount: amt }));
+      if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }
+      localSet('fee_amount', String(amt));
+      if (await run(() => q(sb.from('fees').insert(rows)), `${rows.length} yuran dijana`)) { await refresh('fees'); closeSheet(); render(); }
+    },
+    async announcement(f) {
+      const fd = new FormData(f);
+      if (await run(() => q(sb.from('announcements').insert({ title: val(fd, 'title'), body: val(fd, 'body') })), 'Pengumuman dihantar')) { await refresh('ann'); keepOpen(render); }
+    },
+    async halaqah(f) {
+      const fd = new FormData(f);
+      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')) })), 'Halaqah ditambah')) { await refresh('halaqah'); keepOpen(render); }
+    },
+    async profile(f) {
+      const fd = new FormData(f);
+      const patch = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')) };
+      if (await run(() => q(sb.from('profiles').update(patch).eq('id', S.user.id)), 'Profil disimpan')) { Object.assign(S.profile, patch); keepOpen(render); }
+    }
+  };
+
+  /* ---------- Peristiwa ---------- */
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (el) { const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); Promise.resolve(fn(el, e)).catch(fail); } return; }
+    if (e.target.id === 'sheet') closeSheet();
+  });
+  document.addEventListener('submit', async (e) => {
+    const f = e.target.closest('form[data-form]');
+    if (!f) return;
+    e.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
+    try { await FORM[f.dataset.form](f); } catch (err) { fail(err); }
+    if (btn && btn.isConnected) btn.disabled = false;
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
+  });
+  document.addEventListener('change', async (e) => {
+    if (e.target.id === 'attDate') {
+      if (!e.target.value) return;
+      S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
+    }
+    if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; render(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+
+  /* ---------- Permulaan ---------- */
+  async function bootData() {
+    S.loading = true; S.error = ''; render();
+    try {
+      S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
+      const keys = ['students', 'halaqah', 'guardians', 'juz', 'attendance', 'hafazan', 'fees', 'ann'];
+      keys.push('profiles');
+      await loadKeys(keys);
+      buildJI();
+    } catch (e) {
+      console.error(e);
+      S.error = friendly(e);
+    }
+    S.loading = false; render();
+  }
+
+  function onSession(session) {
+    if (!session) {
+      if (S.user) { S.user = null; S.profile = null; render(); }
+      else if (!S.authReady) { S.authReady = true; render(); }
+      return;
+    }
+    S.authReady = true;
+    if (S.user?.id === session.user.id) return;
+    S.user = session.user;
+    bootData();
+  }
+
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
+    setTimeout(() => onSession(session), 0);
+  });
+  sb.auth.getSession().then(({ data }) => onSession(data.session)).catch(() => { S.authReady = true; render(); });
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+})();
