@@ -4,6 +4,7 @@ Sistem pengurusan pusat pengajian tahfiz dengan dua dashboard dalam satu aplikas
 
 - **Pihak pusat**: ringkasan harian, pelajar, peta juzuk, kehadiran, rekod hafazan (sabaq/sabqi/manzil), yuran, pengumuman, halaqah.
 - **Ustaz / ustazah**: rekod kehadiran, hafazan dan peta juzuk (tanpa yuran dan pentadbiran).
+- **Kehadiran guru (imbas muka)**: mod kiosk di tablet pusat merekod masa masuk dan keluar guru dengan pengecaman muka; laporan harian dan ringkasan bulanan untuk pentadbir.
 - **Ibu bapa**: perkembangan hafazan anak, peta juzuk, kehadiran, yuran dan pengumuman.
 
 Dibina untuk telefon dahulu (navigasi bawah, sasaran sentuh 44px+, boleh dipasang di skrin utama, cangkerang boleh dibuka tanpa talian). Pelanggan statik tanpa langkah pembinaan; backend ialah Supabase (Auth + Postgres + Row Level Security).
@@ -37,6 +38,19 @@ Ketiga-tiganya menggunakan kod yang sama; `pusat/index.html` dan `ibubapa/index.
 5. **Memautkan ibu bapa**: ibu bapa mendaftar sendiri; pentadbir membuka pelajar di tab Pelajar dan memilih ibu bapa di bahagian "Ibu bapa atau penjaga".
 6. **Ustaz**: ustaz mendaftar seperti biasa, kemudian pentadbir menukar peranannya di Lagi > Pengguna dan peranan.
 7. **Kemas kini aplikasi**: bila mengubah fail cangkerang, naikkan `VERSION` dalam `sw.js`.
+
+## Kehadiran guru (imbas muka)
+
+1. Pentadbir: Lagi > Guru dan kehadiran guru > Tambah guru, kemudian **Daftar muka** (3 sampel, dengan persetujuan guru).
+2. Letakkan tablet atau telefon di pintu masuk dan tekan **Buka mod kiosk**. Untuk peranti khas, daftar akaun di Portal Pihak Pusat dan tukar peranannya kepada "Peranti kiosk": akaun itu hanya boleh mengimbas.
+3. Imbasan pertama sehari = masuk, imbasan seterusnya = keluar (imbasan berulang dalam 2 minit diabaikan). Lewat dikira berbanding "Waktu mula kerja" setiap guru.
+
+Privasi dan had:
+- Gambar tidak disimpan atau dimuat naik. Hanya vektor ciri muka (128 nombor) disimpan dalam `teacher_faces`, boleh dibaca oleh pentadbir sahaja, dan boleh dipadam bila-bila masa.
+- Padanan (had jarak 0.5) dan masa (zon Asia/Kuala_Lumpur) ditentukan di pelayan oleh fungsi `teacher_clock`, jadi jam peranti tidak boleh dimanipulasi.
+- Tiada pengesanan "muka hidup": sistem boleh diperdaya dengan gambar atau video muka guru. Letakkan kiosk di tempat yang diawasi.
+- Data biometrik ialah data peribadi sensitif. Dapatkan persetujuan bertulis guru dan nyatakan tujuan penggunaannya.
+- Pengecaman berjalan dalam pelayar (`@vladmandic/face-api` dari jsDelivr, ~7 MB dimuat turun sekali dan disimpan dalam cache).
 
 ## Keselamatan
 
