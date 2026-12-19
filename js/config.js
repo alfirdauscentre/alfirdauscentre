@@ -3,5 +3,11 @@
 // JANGAN letak kunci "service_role" atau "secret" di sini.
 window.APP_CONFIG = {
   SUPABASE_URL: 'https://nrcngceygszhitaslvay.supabase.co',
-  SUPABASE_KEY: 'sb_publishable_68n0TYSycZRrvU6l_eHfXg_cJVHCQUm'
+  SUPABASE_KEY: 'sb_publishable_68n0TYSycZRrvU6l_eHfXg_cJVHCQUm',
+  // Butang "Cuba demo" di skrin log masuk. Kosongkan senarai ini (DEMO: []) untuk membuangnya
+  // apabila aplikasi mula digunakan dengan data sebenar.
+  DEMO: [
+    { label: 'Demo pihak pusat', email: 'demo.pusat@example.com', password: 'Pusat533270!' },
+    { label: 'Demo ibu bapa', email: 'demo.ibubapa@example.com', password: 'Ibubapacf20bd!' }
+  ]
 };

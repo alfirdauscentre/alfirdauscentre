@@ -247,6 +247,8 @@ details.fold > .inner { padding: 0 16px 16px; }
 .auth-brand .sub { color: #A9C9BF; font-size: 14px; margin-top: 6px; }
 .auth-body { padding: 8px 20px calc(28px + var(--safe-b)); }
 .auth-body .note { font-size: 13px; color: var(--mut); margin-top: 12px; }
+.demo { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--line); display: grid; gap: 10px; }
+.demo-title { font-size: 13px; font-weight: 700; color: var(--mut); text-align: center; }
 .msg { margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--g1); color: var(--g8); font-size: 14px; }
 .center { min-height: 100dvh; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--mut); }
 .spin { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--g6); animation: spin .8s linear infinite; margin: 0 auto 14px; }

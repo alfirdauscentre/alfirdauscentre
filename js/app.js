@@ -220,6 +220,10 @@
           ${S.notice ? `<p class="msg" role="status">${esc(S.notice)}</p>` : ''}
           <button class="btn block" type="submit">${reg ? 'Daftar akaun' : 'Log masuk'}</button>
         </form>
+        ${!reg && (cfg.DEMO || []).length ? `<div class="demo">
+          <p class="demo-title">Cuba demo, tekan untuk terus masuk</p>
+          ${cfg.DEMO.map((d, i) => `<button type="button" class="btn ${i ? 'gold' : ''} block" data-act="demo" data-i="${i}">${esc(d.label)}</button>`).join('')}
+        </div>` : ''}
         <p class="note">${reg
           ? 'Akaun ini untuk ibu bapa atau penjaga. Selepas mendaftar, pihak pusat akan memautkan akaun anda kepada anak anda.'
           : 'Belum ada akaun? Pilih “Daftar ibu bapa”. Akaun pihak pusat disediakan oleh pentadbir.'}</p>
@@ -588,6 +592,16 @@
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
     authMode(el) { S.authMode = el.dataset.mode; S.notice = ''; renderAuth(); },
     close() { closeSheet(); },
+    async demo(el) {
+      const d = (cfg.DEMO || [])[+el.dataset.i];
+      if (!d) return;
+      const f = $('form[data-form=auth]');
+      if (f) { f.email.value = d.email; f.password.value = d.password; }
+      document.querySelectorAll('[data-act=demo]').forEach((b) => { b.disabled = true; });
+      el.textContent = 'Sedang masuk…';
+      const { error } = await sb.auth.signInWithPassword({ email: d.email, password: d.password });
+      if (error) { toast(friendly(error), true); renderAuth(); }
+    },
     child(el) { S.childId = el.dataset.id; render(); },
     recTab(el) { S.rekod = el.dataset.r; render(); },
     async reload() { await bootData(); },
