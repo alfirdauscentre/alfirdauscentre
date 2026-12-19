@@ -11,5 +11,13 @@ git pull origin main --allow-unrelated-histories --no-edit   # jika repo sudah a
 git push -u origin main
 ```
 
-Seterusnya, untuk menolak perubahan secara automatik setiap minit semasa membangun,
-guna skrip `autopush.sh` (Mac/Linux) atau `autopush.ps1` (Windows).
+Setiap push ke `main` terus dideploy kepada pengguna. Untuk menolak perubahan secara automatik
+setiap minit semasa membangun, kerja di cawangan lain dan guna `autopush.sh` (Mac/Linux) atau
+`autopush.ps1` (Windows); skrip itu enggan berjalan di `main`:
+
+```bash
+git switch -c dev
+./autopush.sh
+```
+
+Bila sudah siap diuji, gabungkan `dev` ke `main` untuk deploy.

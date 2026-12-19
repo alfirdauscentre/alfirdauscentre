@@ -26,9 +26,12 @@
     try { return new Intl.DateTimeFormat('ms-MY-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); }
     catch { return ''; }
   };
+  const localDay = (ts) => isoDate(new Date(ts)); // timestamptz -> tarikh waktu tempatan (bukan UTC)
   const ageOf = (dob) => (dob ? Math.floor((Date.now() - parseDate(dob).getTime()) / 31557600000) : null);
 
   const SURAH = ['Al-Fatihah', 'Al-Baqarah', 'Ali Imran', "An-Nisa'", "Al-Ma'idah", "Al-An'am", "Al-A'raf", 'Al-Anfal', 'At-Taubah', 'Yunus', 'Hud', 'Yusuf', "Ar-Ra'd", 'Ibrahim', 'Al-Hijr', 'An-Nahl', "Al-Isra'", 'Al-Kahf', 'Maryam', 'Taha', "Al-Anbiya'", 'Al-Hajj', "Al-Mu'minun", 'An-Nur', 'Al-Furqan', "Asy-Syu'ara'", 'An-Naml', 'Al-Qasas', "Al-'Ankabut", 'Ar-Rum', 'Luqman', 'As-Sajdah', 'Al-Ahzab', "Saba'", 'Fatir', 'Yasin', 'As-Saffat', 'Sad', 'Az-Zumar', 'Ghafir', 'Fussilat', 'Asy-Syura', 'Az-Zukhruf', 'Ad-Dukhan', 'Al-Jathiyah', 'Al-Ahqaf', 'Muhammad', 'Al-Fath', 'Al-Hujurat', 'Qaf', 'Az-Zariyat', 'At-Tur', 'An-Najm', 'Al-Qamar', 'Ar-Rahman', "Al-Waqi'ah", 'Al-Hadid', 'Al-Mujadalah', 'Al-Hasyr', 'Al-Mumtahanah', 'As-Saff', "Al-Jumu'ah", 'Al-Munafiqun', 'At-Taghabun', 'At-Talaq', 'At-Tahrim', 'Al-Mulk', 'Al-Qalam', 'Al-Haqqah', "Al-Ma'arij", 'Nuh', 'Al-Jinn', 'Al-Muzzammil', 'Al-Muddaththir', 'Al-Qiyamah', 'Al-Insan', 'Al-Mursalat', "An-Naba'", "An-Nazi'at", "'Abasa", 'At-Takwir', 'Al-Infitar', 'Al-Mutaffifin', 'Al-Insyiqaq', 'Al-Buruj', 'At-Tariq', "Al-A'la", 'Al-Ghasyiyah', 'Al-Fajr', 'Al-Balad', 'Asy-Syams', 'Al-Lail', 'Ad-Duha', 'Asy-Syarh', 'At-Tin', "Al-'Alaq", 'Al-Qadr', 'Al-Bayyinah', 'Az-Zalzalah', "Al-'Adiyat", "Al-Qari'ah", 'At-Takathur', "Al-'Asr", 'Al-Humazah', 'Al-Fil', 'Quraisy', "Al-Ma'un", 'Al-Kauthar', 'Al-Kafirun', 'An-Nasr', 'Al-Masad', 'Al-Ikhlas', 'Al-Falaq', 'An-Nas'];
+  const AYAT = [7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13, 14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6];
+  const surahIndex = (name) => SURAH.findIndex((x) => x.toLowerCase() === String(name || '').trim().toLowerCase());
   const GRED = { mumtaz: 'Mumtaz', jayyid_jiddan: 'Jayyid jiddan', jayyid: 'Jayyid', maqbul: 'Maqbul', rasib: 'Rasib' };
   const KIND = { sabaq: 'Sabaq', sabqi: 'Sabqi', manzil: 'Manzil' };
   const KIND_LONG = { sabaq: 'Sabaq (hafazan baharu)', sabqi: 'Sabqi (ulangan dekat)', manzil: 'Manzil (ulangan jauh)' };
@@ -55,11 +58,13 @@
     authMode: 'in', notice: '',
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: '', search: '',
-    sheet: null,
+    sheet: null, stuHaf: {},
     d: { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
+  const isStaff = () => S.profile?.role === 'admin' || S.profile?.role === 'ustaz';
+  const ROLE = { admin: 'Pentadbir', ustaz: 'Ustaz / ustazah', penjaga: 'Ibu bapa' };
   const buildJI = () => {
     JI = {};
     for (const j of S.d.juz) (JI[j.student_id] ||= {})[j.juz] = j.status;
@@ -81,7 +86,7 @@
     attendance: async () => { S.d.attendance = await q(sb.from('attendance').select('*').gte('attended_on', addDays(-60))); },
     hafazan: async () => {
       S.d.hafazan = await q(sb.from('hafazan_records').select('*')
-        .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(300));
+        .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(isStaff() ? 300 : 1000));
     },
     fees: async () => { S.d.fees = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false })); },
     ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
@@ -140,6 +145,12 @@
     b.innerHTML = html;
     b.scrollTop = y;
   }
+  async function loadStudentHafazan(id) {
+    try {
+      S.stuHaf[id] = await q(sb.from('hafazan_records').select('*').eq('student_id', id)
+        .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(5));
+    } catch (e) { fail(e); }
+  }
   function refreshSheet() {
     if (S.sheet?.type === 'student') updateSheetBody(studentSheetHtml(S.sheet.id));
   }
@@ -177,7 +188,7 @@
   function annList(limit) {
     const list = S.d.ann.slice(0, limit);
     if (!list.length) return empty('Tiada pengumuman', 'Pengumuman daripada pusat akan dipaparkan di sini.');
-    return `<div class="panel">${list.map((a) => `<div class="ann"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(a.created_at.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}</div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>`;
+    return `<div class="panel">${list.map((a) => `<div class="ann"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at), { day: 'numeric', month: 'long', year: 'numeric' })}</div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>`;
   }
 
   function attRate(sid) {
@@ -217,6 +228,7 @@
 
   /* ---------- Kerangka selepas log masuk ---------- */
   const ADMIN_TABS = [['home', 'Ringkasan', 'home'], ['students', 'Pelajar', 'users'], ['rekod', 'Rekod', 'book'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
+  const USTAZ_TABS = [['home', 'Ringkasan', 'home'], ['students', 'Pelajar', 'users'], ['rekod', 'Rekod', 'book'], ['more', 'Lagi', 'more']];
   const PARENT_TABS = [['home', 'Anak', 'home'], ['hafazan', 'Hafazan', 'book'], ['hadir', 'Kehadiran', 'cal'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
 
   function render() {
@@ -233,21 +245,22 @@
     }
     buildJI();
     const admin = isAdmin();
-    const tabs = admin ? ADMIN_TABS : PARENT_TABS;
+    const staff = isStaff();
+    const tabs = admin ? ADMIN_TABS : staff ? USTAZ_TABS : PARENT_TABS;
     if (!tabs.some((t) => t[0] === S.tab)) S.tab = 'home';
     const y = window.scrollY;
     app.innerHTML = `<div class="shell">
       <div class="side">
         <header class="top">
           <img src="icons/logo.svg" width="38" height="38" alt="">
-          <div class="name"><strong>Al Firdaus Centre</strong><span>${admin ? 'Pihak pusat' : 'Portal ibu bapa'}</span></div>
+          <div class="name"><strong>Al Firdaus Centre</strong><span>${admin ? 'Pihak pusat' : staff ? 'Ustaz / ustazah' : 'Portal ibu bapa'}</span></div>
           <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
         </header>
         <nav class="tabs" aria-label="Menu utama">
           ${tabs.map(([k, label, ic]) => `<button class="tab" data-act="tab" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`).join('')}
         </nav>
       </div>
-      <main id="view" tabindex="-1">${(admin ? ADMIN_VIEWS : PARENT_VIEWS)[S.tab]()}</main>
+      <main id="view" tabindex="-1">${(admin ? ADMIN_VIEWS : staff ? USTAZ_VIEWS : PARENT_VIEWS)[S.tab]()}</main>
     </div>`;
     window.scrollTo(0, y);
   }
@@ -282,7 +295,7 @@
         <div class="panel"><dl class="ledger">
           <div><dt>Pelajar aktif</dt><dd>${aktif.length}</dd></div>
           <div><dt>Hadir hari ini</dt><dd>${todayAtt.length ? `${hadir}<small> / ${aktif.length}</small>` : '<small>Belum direkod</small>'}</dd></div>
-          <div><dt>Yuran belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>
+          ${isAdmin() ? `<div><dt>Yuran belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>` : ''}
           <div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div>
         </dl></div>
         ${aktif.length && !todayAtt.length ? `<div class="panel pad"><div class="t">Kehadiran hari ini belum direkod</div><p class="s" style="margin:2px 0 12px">Rekod mengambil masa kurang seminit.</p><button class="btn block" data-act="goRekod">Rekod kehadiran</button></div>` : ''}
@@ -296,7 +309,7 @@
     students() {
       return `<div class="page-head"><h1>Pelajar</h1><p class="sub">${S.d.students.length} pelajar didaftarkan</p></div>
         <div class="search"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"></div>
-        <div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>
+        ${isAdmin() ? `<div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>` : ''}
         <div class="panel" id="studentList">${studentList()}</div>`;
     },
 
@@ -338,7 +351,7 @@
             <label class="f"><span>Mesej</span><textarea name="body" required></textarea></label>
             <button class="btn block" type="submit">Hantar pengumuman</button>
           </form>
-          ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(a.created_at.slice(0, 10))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
+          ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
         </div></details>
         <details class="fold"><summary>Halaqah (${S.d.halaqah.length})</summary><div class="inner">
           <form data-form="halaqah">
@@ -356,8 +369,22 @@
               <div class="s">${kids.length ? 'Anak: ' + esc(kids.join(', ')) : 'Belum dipautkan kepada pelajar'}</div></div></div>`;
           }).join('')}</div><p class="hint" style="margin-top:10px">Untuk memautkan, buka pelajar di tab Pelajar dan pilih ibu bapa.</p>` : '<p class="hint">Belum ada ibu bapa mendaftar.</p>'}
         </div></details>
+        <details class="fold"><summary>Pengguna dan peranan (${S.d.profiles.length})</summary><div class="inner">
+          <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini.</p>
+          <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
+            ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
+              : `<select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</div>`).join('')}</div>
+        </div></details>
         ${accountBlock()}`;
     }
+  };
+
+  /* Ustaz: sama seperti pihak pusat tetapi tanpa yuran dan pentadbiran */
+  const USTAZ_VIEWS = {
+    home: () => ADMIN_VIEWS.home(),
+    students: () => ADMIN_VIEWS.students(),
+    rekod: () => ADMIN_VIEWS.rekod(),
+    more: () => `<div class="page-head"><h1>Lagi</h1></div><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`
   };
 
   function studentList() {
@@ -426,13 +453,14 @@
     const links = S.d.guardians.filter((g) => g.student_id === id);
     const linked = new Set(links.map((l) => l.guardian_id));
     const avail = S.d.profiles.filter((p) => p.role === 'penjaga' && !linked.has(p.id));
-    const recs = S.d.hafazan.filter((h) => h.student_id === id).slice(0, 5);
+    const recs = S.stuHaf[id] || S.d.hafazan.filter((h) => h.student_id === id).slice(0, 5);
+    const admin = isAdmin();
     const age = ageOf(s.date_of_birth);
     return `<p class="s">${esc(halName(s.halaqah_id))}${age !== null ? `, ${age} tahun` : ''} <span class="badge ${s.status === 'aktif' ? 'ok' : 'warn'}">${esc(s.status)}</span></p>
       <h3>Peta juzuk (${juzDone(id)} selesai)</h3>
       <p class="hint" style="margin-bottom:10px">Ketik sekali untuk “sedang dihafaz”, dua kali untuk “selesai”, tiga kali untuk kosongkan.</p>
       ${juzGrid(id, true)}
-      <h3>Ibu bapa atau penjaga</h3>
+      ${admin ? `<h3>Ibu bapa atau penjaga</h3>
       <div class="panel">${links.length ? links.map((l) => {
         const p = byId(S.d.profiles, l.guardian_id);
         return `<div class="row"><div class="grow"><div class="t">${esc(p?.full_name || p?.email || 'Penjaga')}</div><div class="s">${esc(l.relationship || 'Penjaga')}${p?.phone ? `, ${esc(p.phone)}` : ''}</div></div>
@@ -442,9 +470,9 @@
         <label class="f" style="margin-top:8px"><span>Pautkan ibu bapa</span><select name="guardian_id" required>${avail.map((p) => `<option value="${p.id}">${esc(p.full_name || p.email)}</option>`).join('')}</select></label>
         <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
         <button class="btn block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>`
-        : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}
+        : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}` : ''}
       <h3>Hafazan terkini</h3><div class="panel">${recs.map((h) => hafRow(h, false)).join('') || '<p class="hint" style="padding:12px 0">Belum ada rekod.</p>'}</div>
-      <div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>`;
+      ${admin ? `<div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>` : ''}`;
   }
 
   /* ---------- Paparan: ibu bapa ---------- */
@@ -564,13 +592,19 @@
     recTab(el) { S.rekod = el.dataset.r; render(); },
     async reload() { await bootData(); },
     async logout() {
+      S.stuHaf = {};
       await sb.auth.signOut();
       S.user = null; S.profile = null; S.d = { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
 
-    student(el) { openSheet(stuName(el.dataset.id), studentSheetHtml(el.dataset.id), { type: 'student', id: el.dataset.id }); },
+    async student(el) {
+      const id = el.dataset.id;
+      openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id });
+      await loadStudentHafazan(id);
+      if (S.sheet?.type === 'student' && S.sheet.id === id) refreshSheet();
+    },
     newStudent() { openSheet('Pelajar baharu', studentForm(null)); },
     editStudent(el) { const s = byId(S.d.students, el.dataset.id); openSheet('Sunting pelajar', studentForm(s)); },
     async delStudent(el) {
@@ -687,10 +721,11 @@
       };
       const id = val(fd, 'id');
       if (id) row.status = val(fd, 'status');
+      if (id) delete S.stuHaf[id];
       const ok = await run(() => q(id ? sb.from('students').update(row).eq('id', id) : sb.from('students').insert(row)), id ? 'Perubahan disimpan' : 'Pelajar ditambah');
       if (ok) {
         await refresh('students');
-        if (id) { openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id }); } else closeSheet();
+        if (id) { openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id }); loadStudentHafazan(id).then(refreshSheet); } else closeSheet();
         render();
       }
     },
@@ -703,10 +738,14 @@
       const fd = new FormData(f);
       const from = +fd.get('ayat_from'); const to = +fd.get('ayat_to');
       if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
+      const si = surahIndex(val(fd, 'surah'));
+      if (si < 0) { toast('Pilih nama surah daripada senarai.', true); return; }
       if (!(from > 0) || to < from) { toast('Ayat “hingga” mesti sama atau lebih besar daripada ayat “dari”.', true); return; }
-      const row = { student_id: val(fd, 'student_id'), kind: val(fd, 'kind'), recorded_on: val(fd, 'recorded_on'), surah: val(fd, 'surah'), ayat_from: from, ayat_to: to, grade: val(fd, 'grade'), teacher_note: nul(val(fd, 'teacher_note')) };
+      if (to > AYAT[si]) { toast(`Surah ${SURAH[si]} hanya ada ${AYAT[si]} ayat.`, true); return; }
+      const row = { student_id: val(fd, 'student_id'), kind: val(fd, 'kind'), recorded_on: val(fd, 'recorded_on'), surah: SURAH[si], ayat_from: from, ayat_to: to, grade: val(fd, 'grade'), teacher_note: nul(val(fd, 'teacher_note')) };
       if (await run(() => q(sb.from('hafazan_records').insert(row)), 'Rekod hafazan disimpan')) {
         S.lastStudent = row.student_id;
+        delete S.stuHaf[row.student_id];
         await refresh('hafazan'); render();
       }
     },
@@ -758,6 +797,13 @@
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
     }
     if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; render(); }
+    if (e.target.classList.contains('role-select')) {
+      const sel = e.target; const uid = sel.dataset.uid; const role = sel.value;
+      const p = byId(S.d.profiles, uid);
+      if (!confirm(`Tukar peranan ${p?.full_name || p?.email || 'pengguna ini'} kepada ${ROLE[role]}?`)) { sel.value = p?.role || 'penjaga'; return; }
+      if (await run(() => q(sb.rpc('set_user_role', { target: uid, new_role: role })), 'Peranan dikemas kini')) { await refresh('profiles'); keepOpen(render); }
+      else sel.value = p?.role || 'penjaga';
+    }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
 
@@ -766,8 +812,10 @@
     S.loading = true; S.error = ''; render();
     try {
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
-      const keys = ['students', 'halaqah', 'guardians', 'juz', 'attendance', 'hafazan', 'fees', 'ann'];
-      keys.push('profiles');
+      const role = S.profile.role;
+      const keys = ['students', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
+      if (role !== 'ustaz') keys.push('fees', 'guardians');
+      if (role === 'admin') keys.push('profiles');
       await loadKeys(keys);
       buildJI();
     } catch (e) {

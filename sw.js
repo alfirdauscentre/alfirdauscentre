@@ -1,6 +1,7 @@
 // Service worker: cangkerang aplikasi boleh dibuka tanpa talian.
 // Data Supabase TIDAK pernah disimpan dalam cache (data pelajar sensitif).
-const VERSION = 'alfirdaus-v1';
+// Tukar nombor ini setiap kali fail cangkerang berubah supaya cache lama dibuang.
+const VERSION = 'alfirdaus-v2';
 const SHELL = [
   './',
   'index.html',
@@ -44,18 +45,31 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  e.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req)
+  // Fail aplikasi sendiri: rangkaian dahulu supaya kemas kini terus kelihatan,
+  // cache hanya digunakan bila tiada talian.
+  if (url.origin === self.location.origin) {
+    e.respondWith(
+      fetch(req)
         .then((res) => {
-          if (res.ok || res.type === 'opaque') {
+          if (res.ok) {
             const copy = res.clone();
             caches.open(VERSION).then((c) => c.put(req, copy));
           }
           return res;
         })
-        .catch(() => hit);
-      return hit || net;
-    })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Fon dan pustaka CDN (versi tetap): cache dahulu.
+  e.respondWith(
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok || res.type === 'opaque') {
+        const copy = res.clone();
+        caches.open(VERSION).then((c) => c.put(req, copy));
+      }
+      return res;
+    }))
   );
 });
