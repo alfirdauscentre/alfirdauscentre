@@ -781,6 +781,46 @@
     empty('Akaun anda belum dipautkan', `Minta pihak pusat memautkan akaun ${S.profile?.email || 'anda'} kepada anak anda. Selepas itu tekan butang muat semula.`,
       '<button class="btn" data-act="reload">Muat semula</button>');
 
+  /* ---------- Komponen paparan ibu bapa ---------- */
+  const relDay = (d) => {
+    const n = Math.round((parseDate(today()) - parseDate(d)) / 86400000);
+    return n <= 0 ? 'Hari ini' : n === 1 ? 'Semalam' : `${n} hari lalu`;
+  };
+  const firstName = (n) => { const w = String(n || '').trim().split(/\s+/)[0] || ''; return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ''; };
+  function ring(val, max, big, small) {
+    const r = 38; const c = 2 * Math.PI * r; const f = max ? Math.min(1, val / max) : 0;
+    return `<div class="ring" role="img" aria-label="${esc(big)} ${esc(small)}"><svg viewBox="0 0 92 92"><circle class="trk" cx="46" cy="46" r="${r}" fill="none" stroke-width="8"/>
+      <circle class="val" cx="46" cy="46" r="${r}" fill="none" stroke-width="8" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
+      <div class="ring-txt"><b>${esc(big)}</b><span>${esc(small)}</span></div></div>`;
+  }
+  function tlItem(h) {
+    return `<div class="tl-item k-${esc(h.kind)}"><div class="tl-top"><div class="tl-title">${hafTitle(h)}</div>${gradeBadge(h.grade)}</div>
+      <div class="tl-meta"><span class="kind-tag k-${esc(h.kind)}">${KIND[h.kind] || esc(h.kind)}</span>${h.teacher_name ? `Pengajar: ${esc(h.teacher_name)}` : ''}</div>
+      ${h.teacher_note ? `<div class="tl-note">${esc(h.teacher_note)}</div>` : ''}</div>`;
+  }
+  function timeline(list) {
+    let last = '';
+    return `<div class="tl">${list.map((h) => {
+      const head = h.recorded_on !== last ? `<div class="tl-day">${esc(fmtDate(h.recorded_on, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>` : '';
+      last = h.recorded_on; return head + tlItem(h);
+    }).join('')}</div>`;
+  }
+  function attCalendar(sid) {
+    // 5 minggu terakhir, Isnin hingga Ahad
+    const t = parseDate(today()); const dow = (t.getDay() + 6) % 7;
+    const start = new Date(t); start.setDate(t.getDate() - dow - 28);
+    const map = new Map(S.d.attendance.filter((a) => a.student_id === sid).map((a) => [a.attended_on, a.status]));
+    const cells = [];
+    for (let i = 0; i < 35; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i); const iso = isoDate(d);
+      if (d > t) { cells.push('<div class="d blank"></div>'); continue; }
+      const st = map.get(iso);
+      cells.push(`<div class="d ${st || ''}${iso === today() ? ' today' : ''}" title="${esc(fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }))}${st ? ': ' + HADIR_LONG[st] : ''}">${d.getDate()}</div>`);
+    }
+    return `<div class="att-cal" role="img" aria-label="Kalendar kehadiran lima minggu">${['Is', 'Se', 'Ra', 'Kh', 'Ju', 'Sa', 'Ah'].map((x) => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
+      <div class="att-legend">${Object.keys(HADIR).map((k) => `<span class="${k}">${HADIR_LONG[k]}</span>`).join('')}</div>`;
+  }
+
   const PARENT_VIEWS = {
     home() {
       const c = currentChild();
@@ -788,33 +828,49 @@
       const rate = attRate(c.id);
       const m = monthStart();
       const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m && isMonthly(f));
-      const now = juzNow(c.id);
+      const owed = sum(S.d.fees.filter((f) => f.student_id === c.id && f.status !== 'dibayar'), (f) => f.amount);
+      const kelas = byId(S.d.halaqah, c.halaqah_id);
+      const cat = kelas?.category || 'tahfiz';
+      const recs = S.d.hafazan.filter((h) => h.student_id === c.id);
+      const last = recs[0];
+      const done = juzDone(c.id); const now = juzNow(c.id);
+      const showJuz = cat === 'tahfiz' || done > 0 || now.length;
+      // Cincin: juzuk untuk tahfiz; buku Iqra / muka surat untuk kelas Iqra & Al-Quran
+      let ringHtml;
+      if (showJuz) ringHtml = ring(done, 30, `${done}/30`, 'juzuk');
+      else if (last?.kind === 'iqra') ringHtml = ring(last.iqra_book, 6, `Iqra ${last.iqra_book}`, `ms ${last.page_to || last.page_from}`);
+      else if (last?.kind === 'tilawah') ringHtml = ring(last.page_to || last.page_from, 604, `${last.page_to || last.page_from}`, 'muka surat');
+      else ringHtml = ring(0, 1, '-', 'belum mula');
+      const parent = firstName(S.profile?.full_name);
       return `${childSwitcher()}
-        <div class="panel"><div class="child-head"><div class="avatar" aria-hidden="true">${esc(c.full_name.trim()[0] || '?')}</div>
-          <div class="grow"><h1 style="font:700 24px/1.2 'Amiri',Georgia,serif">${esc(c.full_name)}</h1><div class="s">${esc(halName(c.halaqah_id))}</div></div></div></div>
-        <div class="panel"><dl class="ledger">
-          <div><dt>Juzuk selesai</dt><dd>${juzDone(c.id)}<small> / 30</small></dd></div>
-          <div><dt>Sedang dihafaz</dt><dd style="font-size:20px">${now.length ? 'Juzuk ' + now.join(', ') : '<small>Belum ditetapkan</small>'}</dd></div>
-          <div><dt>Kehadiran 30 hari</dt><dd>${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</dd></div>
-          <div><dt>Yuran ${esc(fmtMonth(m).split(' ')[0])}</dt><dd style="font-size:20px">${fee ? (fee.status === 'dibayar' ? '<span class="badge ok">Dibayar</span>' : `<span class="badge bad">${rm(fee.amount)}</span>`) : '<small>Belum dijana</small>'}</dd></div>
-        </dl></div>
-        <h2 class="sec-title">Peta juzuk</h2><div class="panel pad">${juzGrid(c.id, false)}</div>
-        <h2 class="sec-title">Bacaan terkini</h2><div class="panel">${S.d.hafazan.filter((h) => h.student_id === c.id).slice(0, 4).map((h) => hafRow(h, false)).join('') || empty('Belum ada rekod bacaan', 'Rekod daripada pengajar akan dipaparkan di sini.')}</div>
-        <h2 class="sec-title">Pengumuman</h2>${annList(2)}`;
+        <section class="hero-kid">
+          <div class="hero-greet">Assalamualaikum${parent ? ', ' + esc(parent) : ''}</div>
+          <div class="hero-row"><div class="grow"><h1 class="hero-name">${esc(c.full_name)}</h1>
+            <div class="hero-chips"><span class="hero-chip gold">${esc(CAT_SHORT[cat])}</span><span class="hero-chip">${esc(halName(c.halaqah_id))}</span></div></div>
+            ${ringHtml}</div>
+          ${kelas?.schedule ? `<div class="hero-greet" style="margin-top:12px">Jadual: ${esc(kelas.schedule)}</div>` : ''}
+        </section>
+        <div class="tiles">
+          <div class="tile t-green"><div class="ic">${icon('cal')}</div><div class="k">Kehadiran 30 hari</div><div class="v">${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</div></div>
+          <div class="tile t-blue"><div class="ic">${icon('book')}</div><div class="k">Bacaan terakhir</div><div class="v" style="font-size:15px">${last ? esc(relDay(last.recorded_on)) : '<small>Belum ada</small>'}</div></div>
+          <div class="tile ${owed ? 't-red' : 't-gold'}"><div class="ic">${icon('coin')}</div><div class="k">Yuran ${esc(fmtMonth(m).split(' ')[0])}</div>
+            <div class="v ${fee?.status === 'dibayar' ? 'ok' : fee ? 'bad' : ''}" style="font-size:15px">${fee ? (fee.status === 'dibayar' ? 'Dibayar' : rm(fee.amount)) : '<small>Belum dijana</small>'}</div></div>
+        </div>
+        <h2 class="sec-title fancy">Bacaan terkini</h2>
+        ${recs.length ? timeline(recs.slice(0, 3)) + (recs.length > 3 ? `<div style="margin:4px 16px 0"><button class="btn ghost block" data-act="tab" data-tab="hafazan">Lihat semua bacaan</button></div>` : '')
+          : `<div class="panel">${empty('Belum ada rekod bacaan', 'Rekod daripada pengajar akan dipaparkan di sini.')}</div>`}
+        ${showJuz ? `<h2 class="sec-title fancy">Peta juzuk${now.length ? ` (sedang: juzuk ${now.join(', ')})` : ''}</h2><div class="panel pad">${juzGrid(c.id, false)}</div>` : ''}
+        ${owed ? `<div class="fee-hero owe" style="margin-top:14px"><div class="lbl">Yuran belum dijelaskan</div><div class="amt">${rm(owed)}</div>
+          <a class="btn wa block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}Hubungi pusat untuk bayaran</a></div>` : ''}
+        <h2 class="sec-title fancy">Pengumuman</h2>${annList(2)}`;
     },
 
     hafazan() {
       const c = currentChild();
       if (!c) return noChild();
       const list = S.d.hafazan.filter((h) => h.student_id === c.id);
-      let last = '';
-      const body = list.map((h) => {
-        const head = h.recorded_on !== last ? `<div class="s" style="padding-top:14px;font-weight:700">${esc(fmtDate(h.recorded_on, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>` : '';
-        last = h.recorded_on;
-        return head + hafRow(h, false);
-      }).join('');
-      return `<div class="page-head"><h1>Bacaan</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
-        <div class="panel">${body || empty('Belum ada rekod hafazan', 'Rekod sabaq, sabqi dan manzil akan muncul selepas ustaz mengisinya.')}</div>`;
+      return `<div class="page-head"><h1>Bacaan</h1><p class="sub">${esc(c.full_name)}${list.length ? `, ${list.length} rekod` : ''}</p></div>${childSwitcher()}
+        ${list.length ? timeline(list) : `<div class="panel">${empty('Belum ada rekod bacaan', 'Rekod Iqra, Al-Quran dan hafazan akan muncul selepas pengajar mengisinya.')}</div>`}`;
     },
 
     hadir() {
@@ -823,11 +879,15 @@
       const since = addDays(-30);
       const list = S.d.attendance.filter((a) => a.student_id === c.id && a.attended_on >= since).sort((a, b) => b.attended_on.localeCompare(a.attended_on));
       const n = (k) => list.filter((a) => a.status === k).length;
+      const rate = attRate(c.id);
       return `<div class="page-head"><h1>Kehadiran</h1><p class="sub">${esc(c.full_name)}, 30 hari lepas</p></div>${childSwitcher()}
+        <div class="panel pad">
+          <div class="rate-big"><b>${rate === null ? '-' : rate + '%'}</b><span class="s">hadir dalam 30 hari</span></div>
+          <div class="bar fee-bar" aria-hidden="true"><i style="width:${rate || 0}%"></i></div>
+        </div>
         <div class="counts">${Object.keys(HADIR).map((k) => `<div><b>${n(k)}</b><span>${HADIR_LONG[k]}</span></div>`).join('')}</div>
-        <div class="panel">${list.length ? list.map((a) => `<div class="row"><div class="grow t">${esc(fmtDate(a.attended_on, { weekday: 'long', day: 'numeric', month: 'short' }))}</div>
-          <span class="badge ${a.status === 'hadir' ? 'ok' : a.status === 'lewat' ? 'warn' : a.status === 'sakit' ? 'info' : 'bad'}">${HADIR_LONG[a.status]}</span></div>`).join('')
-          : empty('Belum ada rekod kehadiran', 'Kehadiran direkod oleh pihak pusat setiap hari.')}</div>`;
+        <h2 class="sec-title fancy">Kalendar</h2>
+        <div class="panel pad">${list.length ? attCalendar(c.id) : empty('Belum ada rekod kehadiran', 'Kehadiran direkod oleh pihak pusat setiap kelas.')}</div>`;
     },
 
     fees() {
@@ -835,10 +895,16 @@
       if (!c) return noChild();
       const list = S.d.fees.filter((f) => f.student_id === c.id);
       const owed = sum(list.filter((f) => f.status !== 'dibayar'), (f) => f.amount);
+      const paidTotal = sum(list.filter((f) => f.status === 'dibayar'), (f) => f.amount);
+      const seal = '<svg class="seal" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4l11 27 27-11-11 27 27 11-27 11 11 27-27-11-11 27-11-27-27 11 11-27L4 50l27-11L20 12l27 11z" fill="currentColor"/></svg>';
       return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
-        <div class="panel pad"><div class="s">Belum dijelaskan</div><div style="font-size:28px;font-weight:700">${rm(owed)}</div>
-        ${owed ? `<p class="s" style="margin-top:4px">Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.</p>
-          <a class="btn block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">WhatsApp pusat (${CONTACT.phone})</a>` : '<p class="s" style="margin-top:4px">Tiada tunggakan. Terima kasih.</p>'}</div>
+        <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
+          <div class="lbl">${owed ? 'Belum dijelaskan' : 'Status yuran'}</div>
+          <div class="amt">${owed ? rm(owed) : 'Tiada tunggakan'}</div>
+          <div class="fee-msg">${owed ? 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.' : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
+          ${owed ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
+        </div>
+        <h2 class="sec-title fancy">Sejarah yuran</h2>
         <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
           <span class="badge ${f.status === 'dibayar' ? 'ok' : 'bad'}">${f.status === 'dibayar' ? 'Dibayar' : 'Belum bayar'}</span></div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
