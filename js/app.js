@@ -1,4 +1,4 @@
-/* Al Firdaus Centre - sistem pengurusan pusat tahfiz
+/* Al Firdaus Learning Centre - sistem pengurusan pusat tahfiz
    Pelanggan statik (tanpa pembinaan) + Supabase (Auth, Postgres, RLS). */
 (() => {
   'use strict';
@@ -219,11 +219,11 @@
     app.innerHTML = `<div class="auth front">
       <div class="auth-hero">
         <img class="hero-photo" src="images/hero.jpg" width="1200" height="900" fetchpriority="high"
-          alt="Pelajar, ustaz dan ustazah Al Firdaus Centre bergambar bersama di pusat">
+          alt="Pelajar, ustaz dan ustazah Al Firdaus Learning Centre bergambar bersama di pusat">
       </div>
       <div class="auth-brand">
-        <img class="auth-logo" src="icons/logo.svg" width="76" height="76" alt="Logo Al Firdaus Centre">
-        <h1>Al Firdaus Centre</h1>
+        <img class="auth-logo" src="icons/logo.svg" width="76" height="76" alt="Logo Al Firdaus Learning Centre">
+        <h1>Al Firdaus Learning Centre</h1>
         <p class="ar" lang="ar" dir="rtl">خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ</p>
         <p class="sub">Sebaik-baik kamu ialah yang mempelajari al-Quran dan mengajarkannya.</p>
       </div>
@@ -237,11 +237,15 @@
     const reg = S.authMode === 'up';
     const staffPortal = PORTAL === 'pusat';
     const demos = (cfg.DEMO || []).filter((d) => !d.portal || d.portal === PORTAL);
-    app.innerHTML = `<div class="auth">
+    app.innerHTML = `<div class="auth front">
+      <div class="auth-hero">
+        <img class="hero-photo" src="images/hero.jpg" width="1200" height="900" fetchpriority="high"
+          alt="Pelajar, ustaz dan ustazah Al Firdaus Learning Centre bergambar bersama di pusat">
+      </div>
       <div class="auth-brand">
-        <img src="icons/logo.svg" width="84" height="84" alt="Logo Al Firdaus Centre">
-        <h1>Al Firdaus Centre</h1>
-        <p class="ar" lang="ar" dir="rtl">مركز الفردوس</p>
+        <img class="auth-logo" src="icons/logo.svg" width="76" height="76" alt="Logo Al Firdaus Learning Centre">
+        <h1>Al Firdaus Learning Centre</h1>
+        <p class="ar" lang="ar" dir="rtl">خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ</p>
         <p class="portal-tag">${esc(PORTAL_INFO[PORTAL].title)}</p>
       </div>
       <div class="auth-body">
@@ -305,7 +309,7 @@
       <div class="side">
         <header class="top">
           <img src="icons/logo.svg" width="38" height="38" alt="">
-          <div class="name"><strong>Al Firdaus Centre</strong><span>${admin ? 'Pihak pusat' : staff ? 'Ustaz / ustazah' : 'Portal ibu bapa'}</span></div>
+          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : staff ? 'Ustaz / ustazah' : 'Portal ibu bapa'}</span></div>
           <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
         </header>
         <nav class="tabs" aria-label="Menu utama">
@@ -704,7 +708,7 @@
   function renderKiosk() {
     const own = isKiosk();
     app.innerHTML = `<div class="kiosk">
-      <div class="k-top"><img src="icons/logo.svg" width="40" height="40" alt=""><div class="grow"><strong>Al Firdaus Centre</strong><span>Kehadiran guru</span></div>
+      <div class="k-top"><img src="icons/logo.svg" width="40" height="40" alt=""><div class="grow"><strong>Al Firdaus Learning Centre</strong><span>Kehadiran guru</span></div>
         <button class="k-exit" data-act="${own ? 'logout' : 'kioskExit'}">${own ? 'Log keluar' : 'Tutup kiosk'}</button></div>
       <div class="k-clock"><div id="kTime"></div><div id="kDate"></div></div>
       <div class="k-cam"><video id="kVideo" playsinline muted autoplay></video><div class="k-ring" id="kRing"></div></div>
