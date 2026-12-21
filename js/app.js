@@ -200,6 +200,12 @@
   }
 
   /* ---------- Komponen kecil ---------- */
+  // Status kehadiran pelajar pada satu tarikh (atau undefined jika belum direkod)
+  const attOn = (sid, d) => S.d.attendance.find((a) => a.student_id === sid && a.attended_on === d)?.status;
+  const absentNote = (sid, d) => {
+    const st = attOn(sid, d);
+    return st === 'tidak_hadir' || st === 'sakit' ? `${stuName(sid)} ditanda ${HADIR_LONG[st].toLowerCase()} pada ${fmtDate(d, { day: 'numeric', month: 'long' })}.` : '';
+  };
   const optList = (items, sel, valueKey = 'id', labelKey = 'name') =>
     items.map((o) => `<option value="${esc(o[valueKey])}"${o[valueKey] === sel ? ' selected' : ''}>${esc(o[labelKey])}</option>`).join('');
 
@@ -655,7 +661,12 @@
         </div>
         <input type="hidden" name="category" value="${cat}">
         <p class="hint" style="margin-top:8px">${CAT[cat]}</p>
-        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required><option value="">Pilih pelajar</option>${optList(aktif, S.lastStudent, 'id', 'full_name')}</select></label>
+        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required><option value="">Pilih pelajar</option>${aktif.map((s) => {
+          const st = attOn(s.id, today());
+          const tag = st === 'tidak_hadir' ? ' (tidak hadir)' : st === 'sakit' ? ' (sakit)' : '';
+          return `<option value="${esc(s.id)}"${s.id === S.lastStudent ? ' selected' : ''}>${esc(s.full_name + tag)}</option>`;
+        }).join('')}</select></label>
+        <p class="hint warn-hint" id="hafAbsent" hidden></p>
         <div>
           <label class="f"><span>Pengajar</span>${guru.length
             ? `<select name="teacher_id" required><option value="">Pilih pengajar</option>${optList(guru, S.lastTeacher, 'id', 'full_name')}</select>`
@@ -1224,6 +1235,7 @@
         const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === S.attDate);
         if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: S.attDate, status: st });
         render();
+        toast(`${stuName(sid)}: ${HADIR_LONG[st]}, disimpan`);
       }
     },
     async attAll() {
@@ -1338,6 +1350,8 @@
     async hafazan(f) {
       const fd = new FormData(f);
       if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
+      const absent = absentNote(val(fd, 'student_id'), val(fd, 'recorded_on'));
+      if (absent && !confirm(`${absent} Simpan rekod bacaan juga?`)) return;
       const cat = CAT[val(fd, 'category')] ? val(fd, 'category') : 'tahfiz';
       const kind = val(fd, 'kind');
       const intOr = (k) => { const v = val(fd, k); return v === '' || v == null ? null : Math.trunc(Number(v)); };
@@ -1455,6 +1469,11 @@
     if (e.target.id === 'hafKindM') syncHafForm();
     if (['regBase', 'regDisc', 'regWaive'].includes(e.target.id)) {
       const f = e.target.form; $('#regTotal').textContent = rm(regFeeTotal(f));
+    }
+    if (e.target.id === 'hafStudent' || (e.target.name === 'recorded_on' && e.target.form?.id === 'hafForm')) {
+      const f = document.getElementById('hafForm'); const w = $('#hafAbsent');
+      const msg = absentNote(f.elements.student_id.value, f.elements.recorded_on.value);
+      if (w) { w.textContent = msg ? `${msg} Rekod bacaan biasanya tidak perlu diisi.` : ''; w.hidden = !msg; }
     }
     if (e.target.id === 'hafStudent') {
       // Ikut kategori halaqah pelajar secara lalai; pengajar masih boleh menukarnya.
