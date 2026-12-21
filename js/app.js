@@ -82,7 +82,7 @@
   };
   const juzDone = (sid) => Object.values(JI[sid] || {}).filter((v) => v === 'selesai').length;
   const juzNow = (sid) => Object.entries(JI[sid] || {}).filter(([, v]) => v === 'sedang').map(([k]) => +k).sort((a, b) => a - b);
-  const halName = (id) => byId(S.d.halaqah, id)?.name || 'Tiada halaqah';
+  const halName = (id) => byId(S.d.halaqah, id)?.name || 'Tiada kelas';
   const stuName = (id) => byId(S.d.students, id)?.full_name || 'Pelajar';
 
   /* ---------- Data ---------- */
@@ -389,10 +389,10 @@
       });
       const noHal = aktif.filter((s) => !s.halaqah_id || !byId(S.d.halaqah, s.halaqah_id)).map((s) => s.id);
       const kelasHtml = kelas.map(({ cat, hals, ids }) => `
-        <div class="cat-head"><div><div class="t">${CAT[cat]}</div><div class="s">${hals.length} halaqah</div></div><div class="big-n">${ids.length}</div></div>
+        <div class="cat-head"><div><div class="t">${CAT[cat]}</div><div class="s">${hals.length} kelas</div></div><div class="big-n">${ids.length}</div></div>
         <div class="panel">${hals.length ? hals.map((h) => halRow(h.name, aktif.filter((s) => s.halaqah_id === h.id).map((s) => s.id), h.schedule)).join('')
-          : `<p class="hint" style="padding:12px 0">Belum ada halaqah. Tambah di Lagi → Halaqah.</p>`}</div>`).join('')
-        + (noHal.length ? `<div class="panel">${halRow('Belum ada halaqah', noHal, '')}</div>` : '');
+          : `<p class="hint" style="padding:12px 0">Belum ada kelas. Tambah di Lagi → Kelas.</p>`}</div>`).join('')
+        + (noHal.length ? `<div class="panel">${halRow('Belum ada kelas', noHal, '')}</div>` : '');
 
       // ---- Yuran (pentadbir sahaja)
       let feeHtml = '';
@@ -460,12 +460,12 @@
           <div><dt>Hadir hari ini</dt><dd>${todayAtt.length ? `${hadir}<small> / ${aktif.length}</small>` : '<small>Belum direkod</small>'}</dd></div>
           ${admin ? `<div><dt>Kutipan bulan ini</dt><dd>${rm(sum(feeM.filter((f) => f.status === 'dibayar'), (f) => f.amount)).replace('RM ', '<small>RM</small> ')}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>`
-          : `<div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div><div><dt>Halaqah</dt><dd>${S.d.halaqah.length}</dd></div>`}
+          : `<div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div><div><dt>Kelas</dt><dd>${S.d.halaqah.length}</dd></div>`}
         </dl></div>
         ${aktif.length && !todayAtt.length ? `<div class="panel pad"><div class="t">Kehadiran hari ini belum direkod</div><p class="s" style="margin:2px 0 12px">Rekod mengambil masa kurang seminit.</p><button class="btn block" data-act="goRekod">Rekod kehadiran</button></div>` : ''}
         ${admin ? guruTodayCard() : ''}
         <h2 class="sec-title">Pelajar mengikut kelas</h2>
-        ${aktif.length || S.d.halaqah.length ? kelasHtml : `<div class="panel">${empty('Belum ada pelajar', 'Tambah halaqah dan pelajar untuk mula.')}</div>`}
+        ${aktif.length || S.d.halaqah.length ? kelasHtml : `<div class="panel">${empty('Belum ada pelajar', 'Tambah kelas dan pelajar untuk mula.')}</div>`}
         ${feeHtml}
         ${attn.length ? `<h2 class="sec-title">Perlu perhatian</h2><div class="panel">${attn.join('')}</div>` : ''}
         <h2 class="sec-title">Bacaan terkini</h2>
@@ -522,13 +522,13 @@
           </form>
           ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
         </div></details>
-        <details class="fold"><summary>Halaqah (${S.d.halaqah.length})</summary><div class="inner">
+        <details class="fold"><summary>Kelas (${S.d.halaqah.length})</summary><div class="inner">
           <form data-form="halaqah">
-            <label class="f"><span>Nama halaqah</span><input name="name" required maxlength="80"></label>
+            <label class="f"><span>Nama kelas</span><input name="name" required maxlength="80"></label>
             <label class="f"><span>Kategori kelas</span><select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
             <div class="two"><label class="f"><span>Ustaz / ustazah</span><input name="teacher_name"></label>
             <label class="f"><span>Jadual</span><input name="schedule" placeholder="Cth: Ahad-Khamis, 8 pagi"></label></div>
-            <button class="btn block" type="submit">Tambah halaqah</button>
+            <button class="btn block" type="submit">Tambah kelas</button>
           </form>
           ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
         </div></details>
@@ -582,7 +582,7 @@
     const done = list.filter((s) => rec.has(s.id)).length;
     return `<div style="margin:12px 16px 0" class="two">
         <label class="f" style="margin:0"><span>Tarikh</span><input type="date" id="attDate" value="${date}" max="${today()}"></label>
-        <label class="f" style="margin:0"><span>Halaqah</span><select id="attHal"><option value="">Semua</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
+        <label class="f" style="margin:0"><span>Kelas</span><select id="attHal"><option value="">Semua</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
       <div style="margin:12px 16px 0;display:flex;align-items:center;gap:12px"><div class="grow s">${done} daripada ${list.length} direkod</div>
         ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
       <div class="panel">${list.length ? list.map((s) => `<div class="att"><div class="t">${esc(s.full_name)}</div>
@@ -638,7 +638,7 @@
       <label class="f"><span>Nama penuh</span><input name="full_name" required value="${esc(s?.full_name)}" autocomplete="off"></label>
       <div class="two"><label class="f"><span>Tarikh lahir</span><input type="date" name="date_of_birth" value="${s?.date_of_birth || ''}" max="${today()}"></label>
       <label class="f"><span>Tarikh daftar</span><input type="date" name="enrolled_at" value="${s?.enrolled_at || today()}"></label></div>
-      <label class="f"><span>Halaqah</span><select name="halaqah_id"><option value="">Tiada</option>${optList(S.d.halaqah, s?.halaqah_id)}</select></label>
+      <label class="f"><span>Kelas</span><select name="halaqah_id"><option value="">Tiada</option>${optList(S.d.halaqah, s?.halaqah_id)}</select></label>
       ${s ? `<label class="f"><span>Status</span><select name="status">${['aktif', 'tamat', 'berhenti'].map((v) => `<option value="${v}"${s.status === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label>` : ''}
       <label class="f"><span>Catatan (pilihan)</span><textarea name="notes" rows="2">${esc(s?.notes)}</textarea></label>
       <button class="btn block" type="submit">${s ? 'Simpan perubahan' : 'Tambah pelajar'}</button></form>`;
@@ -1173,8 +1173,8 @@
       if (await run(() => q(sb.from('announcements').delete().eq('id', el.dataset.id)), 'Pengumuman dipadam')) { await refresh('ann'); keepOpen(render); }
     },
     async halDel(el) {
-      if (!confirm('Padam halaqah ini? Pelajar di dalamnya akan menjadi “tanpa halaqah”.')) return;
-      if (await run(() => q(sb.from('halaqah').delete().eq('id', el.dataset.id)), 'Halaqah dipadam')) { await refresh('halaqah', 'students'); keepOpen(render); }
+      if (!confirm('Padam kelas ini? Pelajar di dalamnya akan menjadi “tiada kelas”.')) return;
+      if (await run(() => q(sb.from('halaqah').delete().eq('id', el.dataset.id)), 'Kelas dipadam')) { await refresh('halaqah', 'students'); keepOpen(render); }
     }
   };
 
@@ -1295,7 +1295,7 @@
     },
     async halaqah(f) {
       const fd = new FormData(f);
-      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')) })), 'Halaqah ditambah')) { await refresh('halaqah'); keepOpen(render); }
+      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')) })), 'Kelas ditambah')) { await refresh('halaqah'); keepOpen(render); }
     },
     async teacher(f) {
       const fd = new FormData(f);
