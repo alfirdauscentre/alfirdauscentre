@@ -376,3 +376,38 @@ button.plain { background: none; border: 0; padding: 0; text-align: left; font: 
 .tcol.now .tlbl { color: var(--ink); }
 .tval { font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
 .seg-prog button { font-size: 14px; padding: 0 4px; line-height: 1.2; }
+
+/* ---------- Muka hadapan: program ---------- */
+.prog-title { font: 700 24px/1.2 'Amiri', Georgia, serif; margin: 26px 0 10px; color: var(--g9); }
+details.prog { background: var(--card); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 10px; }
+details.prog > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; min-height: 56px; }
+details.prog > summary::-webkit-details-marker { display: none; }
+details.prog > summary > div { flex: 1; min-width: 0; }
+details.prog > summary strong { display: block; font-size: 16px; }
+details.prog > summary span { display: block; font-size: 13px; color: var(--mut); margin-top: 1px; }
+details.prog > summary::after { content: ''; flex: none; width: 9px; height: 9px; border-right: 2px solid var(--mut); border-bottom: 2px solid var(--mut); transform: rotate(45deg); margin: -4px 4px 0 0; }
+details.prog[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.prog-fee { flex: none; font-size: 13px; color: var(--g8); background: var(--g1); padding: 4px 10px; border-radius: 999px; }
+.prog-body { padding: 0 16px 16px; }
+.prog-group { padding: 10px 0; border-top: 1px solid var(--line); }
+.prog-group ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.prog-group li { margin: 2px 0; }
+.prog-facts { margin: 0; border-top: 1px solid var(--line); }
+.prog-facts div { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.prog-facts div:first-child { border-top: 0; }
+.prog-facts dt { color: var(--mut); }
+.prog-facts dd { margin: 0; }
+
+/* ---------- WhatsApp, hubungi, yuran pendaftaran ---------- */
+.btn.wa { background: #1F8A4C; color: #fff; text-decoration: none; }
+.btn.wa svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+a.btn { text-decoration: none; }
+.prog-body .btn.wa { margin-top: 14px; }
+.contact-card { margin-top: 18px; padding: 18px; border-radius: 18px; background: var(--g9); color: #fff; }
+.contact-card .s { color: #A8D3B4; }
+.contact-phone { font-size: 26px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.contact-card .btn.ghost { color: #fff; border-color: rgba(255,255,255,.35); }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; font-size: 15px; cursor: pointer; }
+label.check input { width: 22px; height: 22px; min-height: 0; accent-color: var(--g6); flex: none; }
+.reg-total { margin-top: 10px; font-size: 15px; }
+.reg-total b { font-size: 18px; color: var(--g8); }
