@@ -43,8 +43,10 @@
   const KIND = { sabaq: 'Sabaq', sabqi: 'Sabqi', manzil: 'Manzil', iqra: 'Iqra', tilawah: 'Bacaan Al-Quran' };
   const KIND_LONG = { sabaq: 'Sabaq (hafazan baharu)', sabqi: 'Sabqi (ulangan dekat)', manzil: 'Manzil (ulangan jauh)' };
   const KIND_MENGAJI = { iqra: 'Iqra', tilawah: 'Al-Quran' };
-  const CAT = { mengaji: 'Kelas Mengaji Al-Quran & Iqra (malam)', tahfiz: 'Kelas Tahfiz (mingguan)' };
-  const CAT_SHORT = { mengaji: 'Mengaji & Iqra', tahfiz: 'Tahfiz' };
+  const CAT = { mengaji: 'Kelas Iqra dan Al-Quran kanak-kanak', tahfiz: 'Kelas Tahfiz mingguan kanak-kanak', individu: 'Kelas Al-Quran individu (dewasa dan kanak-kanak)' };
+  const CAT_SHORT = { mengaji: 'Iqra & Quran', tahfiz: 'Tahfiz', individu: 'Individu' };
+  // Program yang direkod mengikut muka surat Iqra / Al-Quran (bukan surah dan ayat hafazan)
+  const PAGE_CATS = ['mengaji', 'individu'];
   const HADIR = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak' };
   const HADIR_LONG = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak hadir' };
   const JUZ_LBL = { none: 'belum mula', sedang: 'sedang dihafaz', selesai: 'selesai' };
@@ -205,7 +207,7 @@
   function hafRow(h, withName) {
     return `<div class="row"><div class="grow">
       <div class="t">${withName ? esc(stuName(h.student_id)) + ': ' : ''}${hafTitle(h)}</div>
-      <div class="s">${KIND[h.kind] || esc(h.kind)}, ${fmtDate(h.recorded_on)}${h.category === 'mengaji' ? ', kelas mengaji' : ''}</div>
+      <div class="s">${KIND[h.kind] || esc(h.kind)}, ${fmtDate(h.recorded_on)}${h.category && h.category !== 'tahfiz' ? `, ${esc(CAT_SHORT[h.category] || '')}` : ''}</div>
       ${h.teacher_name ? `<div class="s">Pengajar: ${esc(h.teacher_name)}</div>` : ''}
       ${h.teacher_note ? `<div class="s">${esc(h.teacher_note)}</div>` : ''}
     </div>${gradeBadge(h.grade)}</div>`;
@@ -339,7 +341,7 @@
     if (!f) return;
     const cat = f.elements.category.value;
     const kindM = f.querySelector('#hafKindM')?.value;
-    f.querySelectorAll('[data-cat]').forEach((g) => { g.hidden = g.dataset.cat !== cat; });
+    f.querySelectorAll('[data-cat]').forEach((g) => { g.hidden = !g.dataset.cat.split(' ').includes(cat); });
     f.querySelectorAll('[data-kind]').forEach((g) => { g.hidden = g.dataset.kind !== kindM; });
     f.querySelectorAll('[data-cat] input, [data-cat] select').forEach((el) => {
       el.disabled = !!el.closest('[hidden]');
@@ -598,13 +600,13 @@
     const guru = S.d.teachers.filter((t) => t.is_active !== false);
     const num = (name, label, min, max, req) => `<label class="f"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}"${req ? ' required' : ''}></label>`;
     return `<form class="panel pad" data-form="hafazan" id="hafForm">
-        <div class="seg" style="margin:0" role="group" aria-label="Kategori kelas">
+        <div class="seg seg-prog" style="margin:0" role="group" aria-label="Program">
           ${Object.keys(CAT).map((k) => `<button type="button" data-act="recCat" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}</button>`).join('')}
         </div>
         <input type="hidden" name="category" value="${cat}">
         <p class="hint" style="margin-top:8px">${CAT[cat]}</p>
         <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required><option value="">Pilih pelajar</option>${optList(aktif, S.lastStudent, 'id', 'full_name')}</select></label>
-        <div class="two">
+        <div>
           <label class="f"><span>Pengajar</span>${guru.length
             ? `<select name="teacher_id" required><option value="">Pilih pengajar</option>${optList(guru, S.lastTeacher, 'id', 'full_name')}</select>`
             : `<input name="teacher_name" required autocomplete="off" placeholder="Nama pengajar">`}</label>
@@ -612,7 +614,7 @@
         </div>
         ${guru.length ? '' : '<p class="hint" style="margin-top:6px">Daftar guru di Lagi → Guru supaya nama boleh dipilih dari senarai.</p>'}
 
-        <div data-cat="mengaji"${cat === 'mengaji' ? '' : ' hidden'}>
+        <div data-cat="mengaji individu"${PAGE_CATS.includes(cat) ? '' : ' hidden'}>
           <label class="f"><span>Bacaan</span><select name="kind" id="hafKindM">${Object.entries(KIND_MENGAJI).map(([k, v]) => `<option value="${k}"${S.lastKindM === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
           <div data-kind="iqra"><label class="f"><span>Buku Iqra</span><select name="iqra_book">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${S.lastIqra == n ? ' selected' : ''}>Iqra ${n}</option>`).join('')}</select></label></div>
           <div class="two">${num('page_from', 'Muka surat dari', 1, 604, true)}${num('page_to', 'Muka surat hingga', 1, 604, false)}</div>
@@ -1242,7 +1244,7 @@
     async hafazan(f) {
       const fd = new FormData(f);
       if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
-      const cat = val(fd, 'category') === 'mengaji' ? 'mengaji' : 'tahfiz';
+      const cat = CAT[val(fd, 'category')] ? val(fd, 'category') : 'tahfiz';
       const kind = val(fd, 'kind');
       const intOr = (k) => { const v = val(fd, k); return v === '' || v == null ? null : Math.trunc(Number(v)); };
       // Pengajar: dari senarai guru, atau nama ditaip jika belum ada guru berdaftar
@@ -1275,7 +1277,7 @@
       }
       if (await run(() => q(sb.from('hafazan_records').insert(row)), 'Rekod disimpan')) {
         S.lastStudent = row.student_id; S.lastTeacher = tid; S.recCat = cat;
-        if (cat === 'mengaji') { S.lastKindM = kind; if (row.iqra_book) S.lastIqra = row.iqra_book; }
+        if (PAGE_CATS.includes(cat)) { S.lastKindM = kind; if (row.iqra_book) S.lastIqra = row.iqra_book; }
         delete S.stuHaf[row.student_id];
         await refresh('hafazan'); render();
       }
