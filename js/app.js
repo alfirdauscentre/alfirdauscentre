@@ -370,29 +370,104 @@
       const juzTotal = sum(aktif, (s) => juzDone(s.id));
       const hj = hijri();
 
-      const groups = [...S.d.halaqah.map((h) => ({ id: h.id, name: h.name })), { id: null, name: 'Tanpa halaqah' }]
-        .map((g) => {
-          const ids = aktif.filter((s) => (s.halaqah_id || null) === g.id).map((s) => s.id);
-          if (!ids.length) return '';
-          const h = todayAtt.filter((a) => ids.includes(a.student_id) && (a.status === 'hadir' || a.status === 'lewat')).length;
-          const rec = todayAtt.filter((a) => ids.includes(a.student_id)).length;
-          return `<div class="row"><div class="grow"><div class="t">${esc(g.name)}</div>
-            <div class="s">${rec ? `${h} daripada ${ids.length} hadir` : 'Belum direkod'}</div>
-            <div class="bar" aria-hidden="true"><i style="width:${Math.round((100 * h) / ids.length)}%"></i></div></div></div>`;
-        }).join('');
+      const admin = isAdmin();
+      const present = (a) => a.status === 'hadir' || a.status === 'lewat';
+
+      // ---- Pelajar mengikut kelas (kategori -> halaqah), dengan kehadiran hari ini
+      const halRow = (name, ids, sub) => {
+        const h = todayAtt.filter((a) => ids.includes(a.student_id) && present(a)).length;
+        const rec = todayAtt.filter((a) => ids.includes(a.student_id)).length;
+        return `<div class="row"><div class="grow"><div class="t">${esc(name)}</div>
+          <div class="s">${sub ? esc(sub) + ', ' : ''}${rec ? `${h} hadir hari ini` : 'kehadiran belum direkod'}</div>
+          <div class="bar" aria-hidden="true"><i style="width:${ids.length ? Math.round((100 * h) / ids.length) : 0}%"></i></div></div>
+          <div class="right"><div class="big-n">${ids.length}</div><div class="s">pelajar</div></div></div>`;
+      };
+      const kelas = Object.keys(CAT).map((cat) => {
+        const hals = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat);
+        const ids = aktif.filter((s) => hals.some((h) => h.id === s.halaqah_id)).map((s) => s.id);
+        return { cat, hals, ids };
+      });
+      const noHal = aktif.filter((s) => !s.halaqah_id || !byId(S.d.halaqah, s.halaqah_id)).map((s) => s.id);
+      const kelasHtml = kelas.map(({ cat, hals, ids }) => `
+        <div class="cat-head"><div><div class="t">${CAT[cat]}</div><div class="s">${hals.length} halaqah</div></div><div class="big-n">${ids.length}</div></div>
+        <div class="panel">${hals.length ? hals.map((h) => halRow(h.name, aktif.filter((s) => s.halaqah_id === h.id).map((s) => s.id), h.schedule)).join('')
+          : `<p class="hint" style="padding:12px 0">Belum ada halaqah. Tambah di Lagi → Halaqah.</p>`}</div>`).join('')
+        + (noHal.length ? `<div class="panel">${halRow('Belum ada halaqah', noHal, '')}</div>` : '');
+
+      // ---- Yuran (pentadbir sahaja)
+      let feeHtml = '';
+      if (admin) {
+        const paidM = feeM.filter((f) => f.status === 'dibayar');
+        const target = sum(feeM, (f) => f.amount);
+        const got = sum(paidM, (f) => f.amount);
+        const pct = target ? Math.round((100 * got) / target) : 0;
+        const notGen = aktif.filter((s) => !feeM.some((f) => f.student_id === s.id)).length;
+        const months = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5));
+        const trend = months.map((mm) => {
+          const fs = S.d.fees.filter((f) => f.period === mm);
+          return { mm, target: sum(fs, (f) => f.amount), got: sum(fs.filter((f) => f.status === 'dibayar'), (f) => f.amount) };
+        });
+        const peak = Math.max(1, ...trend.map((x) => x.target));
+        const recent = S.d.fees.filter((f) => f.status === 'dibayar' && f.paid_on)
+          .sort((a, b) => b.paid_on.localeCompare(a.paid_on)).slice(0, 5);
+        const owe = {};
+        S.d.fees.filter((f) => f.status !== 'dibayar' && f.period <= m).forEach((f) => {
+          (owe[f.student_id] ||= { n: 0, amt: 0 }); owe[f.student_id].n++; owe[f.student_id].amt += Number(f.amount || 0);
+        });
+        const oweList = Object.entries(owe).sort((a, b) => b[1].amt - a[1].amt);
+        const oweTotal = sum(oweList, ([, o]) => o.amt);
+        const mon = (mm) => parseDate(mm).toLocaleDateString('ms-MY', { month: 'short' });
+
+        feeHtml = `<h2 class="sec-title">Kutipan yuran ${esc(fmtMonth(m))}</h2>
+          <div class="panel pad">
+            <div class="fee-top"><div><div class="s">Dikutip</div><div class="fee-big">${rm(got)}</div></div>
+              <div class="right"><div class="s">daripada</div><div class="t">${rm(target)}</div></div></div>
+            <div class="bar fee-bar" role="img" aria-label="${pct} peratus dikutip"><i style="width:${pct}%"></i></div>
+            <div class="fee-meta"><span><b>${pct}%</b> dikutip</span><span>${paidM.length} dibayar</span><span>${feeM.length - paidM.length} belum</span></div>
+            ${notGen ? `<p class="s" style="margin-top:10px">${notGen} pelajar aktif belum ada yuran bulan ini.</p>` : ''}
+            <button class="btn ghost block" style="margin-top:14px" data-act="tab" data-tab="fees">${notGen ? 'Jana dan urus yuran' : 'Urus yuran'}</button>
+          </div>
+          <h2 class="sec-title">Trend kutipan 6 bulan</h2>
+          <div class="panel pad"><div class="trend" role="img" aria-label="Kutipan yuran enam bulan terakhir">
+            ${trend.map((x) => `<div class="tcol${x.mm === m ? ' now' : ''}" title="${esc(fmtMonth(x.mm))}: ${rm(x.got)} daripada ${rm(x.target)}">
+              <div class="tbar"><i class="tgt" style="height:${Math.round((100 * x.target) / peak)}%"></i><i class="got" style="height:${Math.round((100 * x.got) / peak)}%"></i></div>
+              <div class="tlbl">${esc(mon(x.mm))}</div><div class="tval">${x.target ? Math.round((100 * x.got) / x.target) + '%' : '-'}</div></div>`).join('')}
+          </div><div class="legend" style="margin-top:12px"><span class="l-selesai">Dikutip</span><span>Jumlah yuran</span></div></div>
+          <h2 class="sec-title">Bayaran terkini</h2>
+          <div class="panel">${recent.length ? recent.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
+            <div class="s">Yuran ${esc(fmtMonth(f.period))}, dibayar ${fmtDate(f.paid_on)}</div></div><div class="right t num">${rm(f.amount)}</div></div>`).join('')
+            : '<p class="hint" style="padding:12px 0">Belum ada bayaran direkod.</p>'}</div>
+          <h2 class="sec-title">Tunggakan${oweList.length ? `: ${rm(oweTotal)}, ${oweList.length} pelajar` : ''}</h2>
+          <div class="panel">${oweList.length ? oweList.slice(0, 5).map(([sid, o]) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(sid))}</div>
+            <div class="s">${o.n} bulan belum dibayar</div></div><span class="badge ${o.n > 1 ? 'bad' : 'warn'}">${rm(o.amt)}</span></div>`).join('')
+            : '<p class="hint" style="padding:12px 0">Tiada tunggakan.</p>'}</div>`;
+      }
+
+      // ---- Perlu perhatian
+      const since7 = addDays(-6); const since30 = addDays(-30);
+      const noRead = aktif.filter((s) => !S.d.hafazan.some((h) => h.student_id === s.id && h.recorded_on >= since7));
+      const absent = aktif.map((s) => ({ s, n: S.d.attendance.filter((a) => a.student_id === s.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length }))
+        .filter((x) => x.n >= 3).sort((a, b) => b.n - a.n);
+      const attn = [
+        ...absent.slice(0, 5).map((x) => `<button class="row" data-act="student" data-id="${x.s.id}"><div class="grow"><div class="t">${esc(x.s.full_name)}</div><div class="s">Tidak hadir ${x.n} kali dalam 30 hari</div></div><span class="badge bad">${x.n}</span></button>`),
+        ...noRead.slice(0, 5).map((s) => `<button class="row" data-act="student" data-id="${s.id}"><div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">Tiada rekod bacaan 7 hari</div></div><span class="badge warn">7 hari</span></button>`)
+      ];
 
       return `<div class="today"><div class="g">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
           ${hj ? `<div class="h">${esc(hj)}</div>` : ''}</div>
         <div class="panel"><dl class="ledger">
           <div><dt>Pelajar aktif</dt><dd>${aktif.length}</dd></div>
           <div><dt>Hadir hari ini</dt><dd>${todayAtt.length ? `${hadir}<small> / ${aktif.length}</small>` : '<small>Belum direkod</small>'}</dd></div>
-          ${isAdmin() ? `<div><dt>Yuran belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>` : ''}
-          <div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div>
+          ${admin ? `<div><dt>Kutipan bulan ini</dt><dd>${rm(sum(feeM.filter((f) => f.status === 'dibayar'), (f) => f.amount)).replace('RM ', '<small>RM</small> ')}</dd></div>
+          <div><dt>Belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>`
+          : `<div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div><div><dt>Halaqah</dt><dd>${S.d.halaqah.length}</dd></div>`}
         </dl></div>
         ${aktif.length && !todayAtt.length ? `<div class="panel pad"><div class="t">Kehadiran hari ini belum direkod</div><p class="s" style="margin:2px 0 12px">Rekod mengambil masa kurang seminit.</p><button class="btn block" data-act="goRekod">Rekod kehadiran</button></div>` : ''}
-        ${isAdmin() ? guruTodayCard() : ''}
-        <h2 class="sec-title">Kehadiran mengikut halaqah</h2>
-        <div class="panel">${groups || empty('Belum ada pelajar', 'Tambah pelajar dan halaqah untuk mula.')}</div>
+        ${admin ? guruTodayCard() : ''}
+        <h2 class="sec-title">Pelajar mengikut kelas</h2>
+        ${aktif.length || S.d.halaqah.length ? kelasHtml : `<div class="panel">${empty('Belum ada pelajar', 'Tambah halaqah dan pelajar untuk mula.')}</div>`}
+        ${feeHtml}
+        ${attn.length ? `<h2 class="sec-title">Perlu perhatian</h2><div class="panel">${attn.join('')}</div>` : ''}
         <h2 class="sec-title">Bacaan terkini</h2>
         <div class="panel">${S.d.hafazan.length ? S.d.hafazan.slice(0, 6).map((h) => hafRow(h, true)).join('') : empty('Belum ada rekod hafazan', 'Rekod sabaq, sabqi dan manzil di tab Rekod.')}</div>
         <h2 class="sec-title">Pengumuman</h2>${annList(2)}`;
