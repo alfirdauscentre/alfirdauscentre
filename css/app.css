@@ -353,3 +353,25 @@ button.plain { background: none; border: 0; padding: 0; text-align: left; font: 
   .auth.front { padding-top: 24px; }
   .front .auth-hero { border-radius: 24px 24px 0 0; overflow: hidden; padding-top: 0; }
 }
+
+/* ---------- Dashboard: kelas dan yuran ---------- */
+.cat-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 14px 16px 0; }
+.cat-head .t { font-size: 15px; }
+.big-n { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--g8); }
+.row .right .s { font-size: 12px; }
+.fee-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.fee-big { font-size: 30px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--g8); }
+.fee-bar { height: 12px; border-radius: 6px; margin-top: 12px; }
+.fee-bar > i { border-radius: 6px; }
+.fee-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--mut); }
+.fee-meta b { color: var(--ink); }
+.trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; }
+.tcol { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tbar { position: relative; width: 100%; max-width: 40px; height: 110px; }
+.tbar i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px 6px 2px 2px; }
+.tbar .tgt { background: #DDE7E1; }
+.tbar .got { background: var(--g6); }
+.tcol.now .tbar .got { background: var(--gold); }
+.tlbl { font-size: 12px; font-weight: 600; color: var(--mut); }
+.tcol.now .tlbl { color: var(--ink); }
+.tval { font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
