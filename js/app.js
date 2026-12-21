@@ -44,6 +44,29 @@
   const KIND_LONG = { sabaq: 'Sabaq (hafazan baharu)', sabqi: 'Sabqi (ulangan dekat)', manzil: 'Manzil (ulangan jauh)' };
   const KIND_MENGAJI = { iqra: 'Iqra', tilawah: 'Al-Quran' };
   const CAT = { mengaji: 'Kelas Iqra dan Al-Quran kanak-kanak', tahfiz: 'Kelas Tahfiz mingguan kanak-kanak', individu: 'Kelas Al-Quran individu (dewasa dan kanak-kanak)' };
+  // Maklumat program untuk muka hadapan (awam, sebelum log masuk). Kemas kini di sini bila jadual atau yuran berubah.
+  const PROGRAMS = [
+    { name: "Kelas Mengaji Al-Quran & Iqra'", who: 'Kanak-kanak 4 hingga 15 tahun', fee: 'RM50 sebulan',
+      groups: [
+        { name: 'Al Firdaus 1', days: 'Selasa, Rabu & Khamis', times: ['Sesi 1: 6.00-7.00 petang', 'Sesi 2: 7.15-8.15 malam', 'Sesi 3: 8.15-9.15 malam'] },
+        { name: 'Al Firdaus 2', days: 'Sabtu, Ahad & Isnin', times: ['Sesi 1: 6.00-7.00 petang', 'Sesi 2: 7.15-8.15 malam', 'Sesi 3: 8.15-9.15 malam'] }
+      ],
+      wa: "Assalamualaikum, saya ingin mendaftar Kelas Mengaji Al-Quran & Iqra'.\nNama anak: \nUmur anak: \nKumpulan (Al Firdaus 1 / 2): \nPilihan sesi (1 / 2 / 3): ",
+      facts: [['Lokasi', 'Cawangan Kota Bharu, Kelantan'], ['Sesi', 'Pilih 1 sesi sahaja'], ['Yuran pendaftaran', 'RM20 (sekali sahaja)'], ['Yuran pengajian', 'RM50 sebulan'],
+        ['Percuma untuk pendaftaran awal', "Al-Quran atau Iqra' dan Buku Rekod Pengajian"]] },
+    { name: 'Kelas Tahfiz Mingguan Kanak-kanak', who: 'Kanak-kanak 7 hingga 15 tahun', fee: 'RM100 sebulan',
+      groups: [
+        { name: 'Tahfiz Abu Bakar', days: 'Jumaat, 8.30 pagi-12.00 tengah hari', times: [] },
+        { name: 'Tahfiz Umar', days: 'Sabtu, 8.30 pagi-12.00 tengah hari', times: [] }
+      ],
+      wa: 'Assalamualaikum, saya ingin mendaftar Kelas Tahfiz Mingguan Kanak-kanak.\nNama anak: \nUmur anak: \nKelas (Abu Bakar, Jumaat / Umar, Sabtu): ',
+      facts: [['Lokasi', 'Cawangan Kota Bharu, Kelantan'], ['Syarat', 'Anak sudah boleh membaca Al-Quran'], ['Yuran pendaftaran', 'RM50'],
+        ['Yuran pengajian', 'RM100 sebulan'], ['Percuma untuk pendaftaran awal', 'Al-Quran, Buku Rekod Pengajian, Buku Penulisan Ayat dan Fail Pengajian']] },
+    { name: 'Kelas Al-Quran Individu', who: 'Dewasa dan kanak-kanak', fee: '',
+      wa: 'Assalamualaikum, saya ingin bertanya tentang Kelas Al-Quran Individu.\nNama pelajar: \nUmur: \nWaktu yang sesuai: ',
+      groups: [], facts: [['Jadual dan yuran', 'Mengikut persetujuan. Sila hubungi pihak pusat.'], ['Telefon', '010-242 7232']] }
+  ];
+  const WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path d="M8.8 8.3c.2-.5.5-.5.8-.5h.5c.2 0 .4 0 .6.5l.7 1.7c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.3 0 .5.7 1.2 1.6 2 2.8 2.6.2.1.3.1.5-.1l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.6-.5.4-1.2.6-2 .4-1.1-.3-2.4-.9-3.6-2s-1.9-2.3-2.3-3.3c-.3-.9-.2-1.7.1-2.1z" fill="currentColor" stroke="none"/></svg>';
   const CAT_SHORT = { mengaji: 'Iqra & Quran', tahfiz: 'Tahfiz', individu: 'Individu' };
   // Program yang direkod mengikut muka surat Iqra / Al-Quran (bukan surah dan ayat hafazan)
   const PAGE_CATS = ['mengaji', 'individu'];
@@ -198,6 +221,11 @@
   const gradeBadge = (g) => `<span class="badge g-${g}">${GRED[g]}</span>`;
   const empty = (title, text, btn = '') => `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}${btn}</div>`;
 
+  const isMonthly = (f) => (f.fee_type || 'bulanan') === 'bulanan';
+  const feeLabel = (f) => (isMonthly(f) ? `Yuran ${fmtMonth(f.period)}` : 'Yuran pendaftaran');
+  const feeExtra = (f) => [Number(f.discount) > 0 ? `diskaun ${rm(f.discount)}` : '', f.note].filter(Boolean).join(', ');
+  const CONTACT = { phone: '010-242 7232', tel: '+60102427232', wa: '60102427232' };
+  const waLink = (text) => `https://wa.me/${CONTACT.wa}?text=${encodeURIComponent(text)}`;
   const pages = (a, b) => (a ? (b && b !== a ? `muka surat ${a}-${b}` : `muka surat ${a}`) : '');
   function hafTitle(h) {
     if (h.kind === 'iqra') return `Iqra ${h.iqra_book}, ${pages(h.page_from, h.page_to)}`;
@@ -242,6 +270,24 @@
       <div class="auth-body"><p class="demo-title" style="margin:22px 0 12px">Pilih portal anda</p>
         ${['ibubapa', 'pusat'].map((k, i) => `<a class="portal-card${i ? ' alt' : ''}" href="${PORTAL_INFO[k].path}">
           <strong>${PORTAL_INFO[k].title}</strong><span>${PORTAL_INFO[k].sub}</span></a>`).join('')}
+        <h2 class="prog-title">Program kami</h2>
+        ${PROGRAMS.map((p) => `<details class="prog">
+          <summary><div><strong>${esc(p.name)}</strong><span>${esc(p.who)}</span></div>${p.fee ? `<b class="prog-fee">${esc(p.fee)}</b>` : ''}</summary>
+          <div class="prog-body">
+            ${p.groups.map((g) => `<div class="prog-group"><div class="t">${esc(g.name)}</div><div class="s">${esc(g.days)}</div>
+              ${g.times.length ? `<ul>${g.times.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`).join('')}
+            <dl class="prog-facts">${p.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+            <a class="btn wa block" href="${waLink(p.wa)}" target="_blank" rel="noopener">${WA_ICON}Daftar melalui WhatsApp</a>
+          </div></details>`).join('')}
+        <div class="contact-card">
+          <div class="t">Hubungi kami</div>
+          <div class="s">Al Firdaus Learning Centre, Cawangan Kota Bharu</div>
+          <div class="contact-phone">${CONTACT.phone}</div>
+          <div class="actions" style="margin-top:12px">
+            <a class="btn wa" href="${waLink('Assalamualaikum, saya ingin bertanya tentang kelas di Al Firdaus Learning Centre.')}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>
+            <a class="btn ghost" href="tel:${CONTACT.tel}">Panggil</a>
+          </div>
+        </div>
       </div></div>`;
   }
 
@@ -403,7 +449,7 @@
         const target = sum(feeM, (f) => f.amount);
         const got = sum(paidM, (f) => f.amount);
         const pct = target ? Math.round((100 * got) / target) : 0;
-        const notGen = aktif.filter((s) => !feeM.some((f) => f.student_id === s.id)).length;
+        const notGen = aktif.filter((s) => !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
         const months = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5));
         const trend = months.map((mm) => {
           const fs = S.d.fees.filter((f) => f.period === mm);
@@ -437,7 +483,7 @@
           </div><div class="legend" style="margin-top:12px"><span class="l-selesai">Dikutip</span><span>Jumlah yuran</span></div></div>
           <h2 class="sec-title">Bayaran terkini</h2>
           <div class="panel">${recent.length ? recent.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-            <div class="s">Yuran ${esc(fmtMonth(f.period))}, dibayar ${fmtDate(f.paid_on)}</div></div><div class="right t num">${rm(f.amount)}</div></div>`).join('')
+            <div class="s">${esc(feeLabel(f))}, dibayar ${fmtDate(f.paid_on)}</div></div><div class="right t num">${rm(f.amount)}</div></div>`).join('')
             : '<p class="hint" style="padding:12px 0">Belum ada bayaran direkod.</p>'}</div>
           <h2 class="sec-title">Tunggakan${oweList.length ? `: ${rm(oweTotal)}, ${oweList.length} pelajar` : ''}</h2>
           <div class="panel">${oweList.length ? oweList.slice(0, 5).map(([sid, o]) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(sid))}</div>
@@ -494,9 +540,10 @@
       const feeM = S.d.fees.filter((f) => f.period === S.month);
       const paid = feeM.filter((f) => f.status === 'dibayar');
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
-      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id)).length;
+      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-        <div class="s">${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div></div>
+        <div class="s">${isMonthly(f) ? '' : 'Yuran pendaftaran, '}${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>
+        ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         ${f.status === 'dibayar'
           ? `<button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
           : `<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div>`;
@@ -528,11 +575,14 @@
           <form data-form="halaqah">
             <label class="f"><span>Nama kelas</span><input name="name" required maxlength="80"></label>
             <label class="f"><span>Kategori kelas</span><select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+            <div class="two"><label class="f"><span>Yuran bulanan (RM)</span><input name="monthly_fee" type="number" inputmode="decimal" min="0" step="0.01"></label>
+            <label class="f"><span>Yuran pendaftaran (RM)</span><input name="registration_fee" type="number" inputmode="decimal" min="0" step="0.01"></label></div>
+            <label class="f"><span>Lokasi</span><input name="location" placeholder="Cth: Cawangan Kota Bharu"></label>
             <div class="two"><label class="f"><span>Ustaz / ustazah</span><input name="teacher_name"></label>
             <label class="f"><span>Jadual</span><input name="schedule" placeholder="Cth: Ahad-Khamis, 8 pagi"></label></div>
             <button class="btn block" type="submit">Tambah kelas</button>
           </form>
-          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
+          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
         </div></details>
         <details class="fold"><summary>Ibu bapa berdaftar (${parents.length})</summary><div class="inner">
           ${parents.length ? `<div class="panel" style="margin:0">${parents.map((p) => {
@@ -670,8 +720,37 @@
         <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
         <button class="btn block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>`
         : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}` : ''}
+      ${admin ? regFeeHtml(s) : ''}
       <h3>Bacaan terkini</h3><div class="panel">${recs.map((h) => hafRow(h, false)).join('') || '<p class="hint" style="padding:12px 0">Belum ada rekod.</p>'}</div>
       ${admin ? `<div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>` : ''}`;
+  }
+
+  /* Yuran pendaftaran: sekali sahaja, jumlah lalai ikut kelas, boleh diberi diskaun atau dikecualikan */
+  function regFeeHtml(s) {
+    const f = S.d.fees.find((x) => x.student_id === s.id && !isMonthly(x));
+    if (f) {
+      return `<h3>Yuran pendaftaran</h3><div class="panel"><div class="row"><div class="grow">
+        <div class="t">${rm(f.amount)}${Number(f.amount) === 0 ? ' (dikecualikan)' : ''}</div>
+        <div class="s">${f.status === 'dibayar' ? `Dibayar${f.paid_on ? ' ' + fmtDate(f.paid_on) : ''}` : 'Belum dibayar'}</div>
+        ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
+        <button class="btn danger sm" data-act="regFeeDel" data-id="${f.id}">Padam</button></div></div>`;
+    }
+    const base = byId(S.d.halaqah, s.halaqah_id)?.registration_fee;
+    return `<h3>Yuran pendaftaran</h3>
+      <form data-form="regFee" class="panel pad" style="margin:8px 0"><input type="hidden" name="student_id" value="${s.id}">
+        <div class="two"><label class="f" style="margin-top:0"><span>Yuran asal (RM)</span><input name="base" id="regBase" type="number" inputmode="decimal" min="0" step="0.01" required value="${base != null ? Number(base) : ''}"></label>
+        <label class="f" style="margin-top:0"><span>Diskaun (RM)</span><input name="discount" id="regDisc" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label></div>
+        <label class="f"><span>Sebab diskaun (pilihan)</span><input name="note" placeholder="Cth: adik-beradik, asnaf, pendaftaran awal"></label>
+        <label class="check"><input type="checkbox" name="waive" id="regWaive"> Kecualikan sepenuhnya (RM0)</label>
+        <label class="check"><input type="checkbox" name="paid" checked> Sudah dibayar hari ini</label>
+        <p class="reg-total">Jumlah dikenakan: <b id="regTotal">${base != null ? rm(base) : rm(0)}</b></p>
+        <button class="btn block" type="submit">Simpan yuran pendaftaran</button>
+        ${base == null ? '<p class="hint" style="margin-top:8px">Kelas pelajar ini belum ada yuran pendaftaran. Isi jumlah secara manual.</p>' : ''}
+      </form>`;
+  }
+  function regFeeTotal(f) {
+    const base = Number(f.elements.base.value || 0); const disc = Number(f.elements.discount.value || 0);
+    return f.elements.waive.checked ? 0 : Math.max(0, base - disc);
   }
 
   /* ---------- Paparan: ibu bapa ---------- */
@@ -697,7 +776,7 @@
       if (!c) return noChild();
       const rate = attRate(c.id);
       const m = monthStart();
-      const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m);
+      const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m && isMonthly(f));
       const now = juzNow(c.id);
       return `${childSwitcher()}
         <div class="panel"><div class="child-head"><div class="avatar" aria-hidden="true">${esc(c.full_name.trim()[0] || '?')}</div>
@@ -747,8 +826,9 @@
       const owed = sum(list.filter((f) => f.status !== 'dibayar'), (f) => f.amount);
       return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
         <div class="panel pad"><div class="s">Belum dijelaskan</div><div style="font-size:28px;font-weight:700">${rm(owed)}</div>
-        ${owed ? '<p class="s" style="margin-top:4px">Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.</p>' : '<p class="s" style="margin-top:4px">Tiada tunggakan. Terima kasih.</p>'}</div>
-        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(fmtMonth(f.period))}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div></div>
+        ${owed ? `<p class="s" style="margin-top:4px">Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.</p>
+          <a class="btn block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">WhatsApp pusat (${CONTACT.phone})</a>` : '<p class="s" style="margin-top:4px">Tiada tunggakan. Terima kasih.</p>'}</div>
+        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
           <span class="badge ${f.status === 'dibayar' ? 'ok' : 'bad'}">${f.status === 'dibayar' ? 'Dibayar' : 'Belum bayar'}</span></div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
@@ -1158,10 +1238,24 @@
 
     feeMonth(el) { S.month = shiftMonth(S.month, +el.dataset.n); render(); },
     genFees() {
-      openSheet('Jana yuran', `<p class="s">Yuran akan dicipta untuk setiap pelajar aktif yang belum ada yuran bagi ${esc(fmtMonth(S.month))}.</p>
-        <form data-form="genFees"><label class="f"><span>Jumlah sebulan (RM)</span>
-        <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(localGet('fee_amount') || '')}"></label>
-        <button class="btn block" type="submit">Jana yuran</button></form>`);
+      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const todo = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id));
+      const feeOf = (s) => byId(S.d.halaqah, s.halaqah_id)?.monthly_fee;
+      const withFee = todo.filter((s) => feeOf(s) != null);
+      const noFee = todo.length - withFee.length;
+      const total = sum(withFee, (s) => feeOf(s));
+      openSheet('Jana yuran', `<p class="s">Yuran ${esc(fmtMonth(S.month))} akan dicipta untuk ${todo.length} pelajar aktif yang belum ada yuran bulan ini. Setiap pelajar dikenakan yuran bulanan kelasnya.</p>
+        ${withFee.length ? `<div class="panel" style="margin:12px 0 0">${S.d.halaqah.filter((h) => h.monthly_fee != null && withFee.some((s) => s.halaqah_id === h.id))
+          .map((h) => { const n = withFee.filter((s) => s.halaqah_id === h.id).length; return `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${n} pelajar x ${rm(h.monthly_fee)}</div></div><div class="right t num">${rm(n * h.monthly_fee)}</div></div>`; }).join('')}
+          <div class="row"><div class="grow t">Jumlah</div><div class="right t num">${rm(total)}</div></div></div>` : ''}
+        <form data-form="genFees">
+        ${noFee ? `<label class="f"><span>Yuran untuk ${noFee} pelajar tanpa kelas atau tanpa yuran kelas (RM)</span>
+          <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(localGet('fee_amount') || '')}"></label>` : ''}
+        <button class="btn block" type="submit">Jana ${todo.length} yuran</button></form>`);
+    },
+    async regFeeDel(el) {
+      if (!confirm('Padam rekod yuran pendaftaran ini?')) return;
+      if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran pendaftaran dipadam')) { await refresh('fees'); refreshSheet(); }
     },
     async feePay(el) {
       if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today() }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
@@ -1283,13 +1377,31 @@
       }
     },
     async genFees(f) {
-      const amt = Number(new FormData(f).get('amount'));
-      if (!(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
-      const have = new Set(S.d.fees.filter((x) => x.period === S.month).map((x) => x.student_id));
-      const rows = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id)).map((s) => ({ student_id: s.id, period: S.month, amount: amt }));
+      const raw = new FormData(f).get('amount');
+      const amt = raw == null ? null : Number(raw);
+      if (raw != null && !(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
+      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const rows = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id)).map((s) => {
+        const kf = byId(S.d.halaqah, s.halaqah_id)?.monthly_fee;
+        return { student_id: s.id, period: S.month, amount: kf != null ? Number(kf) : amt };
+      }).filter((r) => r.amount != null);
       if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }
-      localSet('fee_amount', String(amt));
+      if (amt != null) localSet('fee_amount', String(amt));
       if (await run(() => q(sb.from('fees').insert(rows)), `${rows.length} yuran dijana`)) { await refresh('fees'); closeSheet(); render(); }
+    },
+    async regFee(f) {
+      const fd = new FormData(f);
+      const base = Number(fd.get('base')); const disc = Number(fd.get('discount') || 0);
+      if (!(base >= 0)) { toast('Masukkan yuran asal yang sah.', true); return; }
+      if (!(disc >= 0)) { toast('Diskaun tidak sah.', true); return; }
+      const waive = fd.get('waive') === 'on';
+      if (!waive && disc > base) { toast('Diskaun tidak boleh melebihi yuran asal.', true); return; }
+      const amount = regFeeTotal(f);
+      const note = [waive ? 'Dikecualikan' : '', nul(val(fd, 'note'))].filter(Boolean).join(': ') || null;
+      const paid = fd.get('paid') === 'on' || amount === 0;
+      const row = { student_id: val(fd, 'student_id'), fee_type: 'pendaftaran', period: monthStart(), amount,
+        discount: waive ? base : disc, note, status: paid ? 'dibayar' : 'belum_bayar', paid_on: paid ? today() : null };
+      if (await run(() => q(sb.from('fees').insert(row)), 'Yuran pendaftaran disimpan')) { await refresh('fees'); refreshSheet(); }
     },
     async announcement(f) {
       const fd = new FormData(f);
@@ -1297,7 +1409,7 @@
     },
     async halaqah(f) {
       const fd = new FormData(f);
-      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')) })), 'Kelas ditambah')) { await refresh('halaqah'); keepOpen(render); }
+      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')), monthly_fee: nul(val(fd, 'monthly_fee')), registration_fee: nul(val(fd, 'registration_fee')), location: nul(val(fd, 'location')) })), 'Kelas ditambah')) { await refresh('halaqah'); keepOpen(render); }
     },
     async teacher(f) {
       const fd = new FormData(f);
@@ -1332,6 +1444,7 @@
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
+    if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
   });
   document.addEventListener('change', async (e) => {
     if (e.target.id === 'attDate') {
@@ -1340,6 +1453,9 @@
     }
     if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; render(); }
     if (e.target.id === 'hafKindM') syncHafForm();
+    if (['regBase', 'regDisc', 'regWaive'].includes(e.target.id)) {
+      const f = e.target.form; $('#regTotal').textContent = rm(regFeeTotal(f));
+    }
     if (e.target.id === 'hafStudent') {
       // Ikut kategori halaqah pelajar secara lalai; pengajar masih boleh menukarnya.
       const s = byId(S.d.students, e.target.value);
