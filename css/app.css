@@ -375,3 +375,4 @@ button.plain { background: none; border: 0; padding: 0; text-align: left; font: 
 .tlbl { font-size: 12px; font-weight: 600; color: var(--mut); }
 .tcol.now .tlbl { color: var(--ink); }
 .tval { font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.seg-prog button { font-size: 14px; padding: 0 4px; line-height: 1.2; }
