@@ -411,3 +411,4 @@ label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; m
 label.check input { width: 22px; height: 22px; min-height: 0; accent-color: var(--g6); flex: none; }
 .reg-total { margin-top: 10px; font-size: 15px; }
 .reg-total b { font-size: 18px; color: var(--g8); }
+.warn-hint { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--gold1); color: #6B4E0D; font-size: 13px; }
