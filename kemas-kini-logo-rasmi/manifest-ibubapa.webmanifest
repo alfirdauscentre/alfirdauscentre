@@ -1,0 +1,37 @@
+{
+  "id": "./ibubapa/",
+  "name": "Al Firdaus Ibu Bapa",
+  "short_name": "AF Ibu Bapa",
+  "description": "Sistem pengurusan pusat pengajian tahfiz Al Firdaus Learning Centre untuk pihak pusat dan ibu bapa.",
+  "lang": "ms",
+  "dir": "ltr",
+  "start_url": "./ibubapa/?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#003D1E",
+  "theme_color": "#003D1E",
+  "categories": [
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
