@@ -1229,7 +1229,8 @@
   function klDay(d = new Date()) { return new Intl.DateTimeFormat('en-CA', { timeZone: KL }).format(d); }
   const klHM = (ts) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: KL }).format(new Date(ts));
   const klClock = (ts) => new Date(ts).toLocaleTimeString('ms-MY', { hour: 'numeric', minute: '2-digit', timeZone: KL });
-  const isLate = (a, t) => !!(a && t && klHM(a.clock_in) > String(t.start_time || '').slice(0, 5));
+  // Waktu mula guru = masa imbas masuk sebenar; tiada waktu mula tetap, jadi tiada status lewat
+  const isLate = () => false;
   const minsOf = (a) => (a?.clock_out ? Math.round((new Date(a.clock_out) - new Date(a.clock_in)) / 60000) : 0);
   const hm = (m) => `${Math.floor(m / 60)}j ${m % 60}m`;
 
@@ -1351,7 +1352,7 @@
         kMsg('Muka tidak dikenali. Sila hubungi pentadbir.', 'bad'); K.until = Date.now() + 3000;
       } else {
         const time = klClock(data.at);
-        const txt = data.action === 'masuk' ? `Selamat datang, ${data.name}. Masuk ${time}${data.late ? ' (lewat)' : ''}`
+        const txt = data.action === 'masuk' ? `Selamat datang, ${data.name}. Masuk ${time}`
           : data.action === 'keluar' ? `Terima kasih, ${data.name}. Keluar ${time}`
           : `${data.name}, anda sudah direkod pada ${time}`;
         kMsg(txt, data.action === 'masuk' && data.late ? 'warn' : 'ok');
@@ -1927,12 +1928,12 @@
     const monAtt = S.d.tatt.filter((a) => a.work_date.startsWith(mon));
     const summary = act.map((t) => {
       const list = monAtt.filter((a) => a.teacher_id === t.id);
-      return `<tr><td>${esc(t.full_name)}</td><td class="num">${list.length}</td><td class="num">${list.filter((a) => isLate(a, t)).length}</td><td class="num">${hm(sum(list, minsOf))}</td></tr>`;
+      return `<tr><td>${esc(t.full_name)}</td><td class="num">${list.length}</td><td class="num">${hm(sum(list, minsOf))}</td></tr>`;
     }).join('');
     const tlist = S.d.teachers.map((t) => {
       const n = faceN(t.id);
       return `<div class="row"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
-        <div class="s">Mula ${String(t.start_time || '08:00').slice(0, 5)}, ${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div>
+        <div class="s">${(() => { const a = (S.d.tattToday || []).find((x) => x.teacher_id === t.id); return a ? `Masuk hari ini ${klClock(a.clock_in)}, ` : ''; })()}${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div>
         <div class="s">${t.profile_id ? 'Akaun log masuk dipautkan' : '<span style="color:var(--gold, #B8860B)">Belum dipautkan kepada akaun log masuk</span>'}</div></button>
         <button class="btn ${n ? 'ghost' : ''} sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula' : 'Daftar muka'}</button></div>`;
     }).join('');
@@ -1945,7 +1946,7 @@
       ${!isToday ? `<div style="text-align:center;margin-top:-4px"><button class="btn ghost sm" data-act="guruDay" data-n="0">Hari ini</button></div>` : ''}
       <div class="panel">${dayRows || empty('Belum ada guru', 'Tambah guru di bawah, kemudian daftar muka mereka.')}</div>
       ${act.length ? `<h2 class="sec-title">Ringkasan ${esc(fmtMonth(mon + '-01'))}</h2>
-      <div class="panel" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Guru</th><th class="num">Hadir</th><th class="num">Lewat</th><th class="num">Jumlah masa</th></tr></thead><tbody>${summary}</tbody></table></div>` : ''}
+      <div class="panel" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Guru</th><th class="num">Hari hadir</th><th class="num">Jumlah masa</th></tr></thead><tbody>${summary}</tbody></table></div>` : ''}
       <h2 class="sec-title">Senarai guru</h2>
       <div class="panel">${tlist || '<p class="hint" style="padding:12px 0">Belum ada guru.</p>'}</div>
       <details class="fold"><summary>Tambah guru</summary><div class="inner">${teacherForm(null)}</div></details>`;
@@ -1954,8 +1955,8 @@
   function teacherForm(t) {
     return `<form data-form="teacher"><input type="hidden" name="id" value="${t?.id || ''}">
       <label class="f" style="margin-top:0"><span>Nama penuh</span><input name="full_name" required maxlength="100" value="${esc(t?.full_name)}" autocomplete="off"></label>
-      <div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(t?.phone)}"></label>
-      <label class="f"><span>Waktu mula kerja</span><input name="start_time" type="time" required value="${t ? String(t.start_time || '08:00').slice(0, 5) : '08:00'}"></label></div>
+      <label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(t?.phone)}"></label>
+      <p class="hint" style="margin-top:6px">Waktu mula kerja direkod secara automatik mengikut masa guru imbas masuk di kiosk.</p>
       <label class="f"><span>Akaun log masuk (untuk isi tuntutan sendiri)</span><select name="profile_id"><option value="">Belum dipautkan</option>${S.d.profiles
         .filter((p) => ['ustaz', 'admin'].includes(p.role) && (p.id === t?.profile_id || !S.d.teachers.some((x) => x.profile_id === p.id)))
         .map((p) => `<option value="${p.id}"${p.id === t?.profile_id ? ' selected' : ''}>${esc(p.full_name || p.email)} (${esc(p.email || '')})</option>`).join('')}</select>
@@ -2480,7 +2481,7 @@
     async teacher(f) {
       const fd = new FormData(f);
       const id = val(fd, 'id');
-      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), start_time: val(fd, 'start_time') || '08:00', profile_id: nul(val(fd, 'profile_id')) };
+      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), profile_id: nul(val(fd, 'profile_id')) };
       if (!row.full_name) { toast('Isi nama guru.', true); return; }
       if (id) row.is_active = fd.get('is_active') === 'on';
       const ok = await run(() => q(id ? sb.from('teachers').update(row).eq('id', id) : sb.from('teachers').insert(row)), id ? 'Perubahan disimpan' : 'Guru ditambah');
