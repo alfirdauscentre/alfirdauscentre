@@ -964,3 +964,7 @@ body.dark .today-cls .chip[aria-pressed="true"] { background: rgba(227,179,65,.1
 .gal-add label.btn { cursor: pointer; }
 .panel .row .row-btns .role-select { min-height: 38px; }
 @media (max-width: 599px) { .panel .row:has(.role-select) { flex-wrap: wrap; } .panel .row .row-btns:has(.role-select) { width: 100%; justify-content: flex-start; } }
+.claim-tbl td, .claim-tbl th { white-space: nowrap; }
+.claim-tbl tfoot td { border-top: 2px solid var(--line); padding-top: 10px; }
+.claim-tbl button.plain { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 599px) { .claim-tbl .hide-sm { display: none; } .claim-tbl td, .claim-tbl th { padding-left: 6px; padding-right: 6px; font-size: 13.5px; } .claim-tbl td:first-child { white-space: normal; } }

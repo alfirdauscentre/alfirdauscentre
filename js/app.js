@@ -107,7 +107,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {} }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -140,6 +140,7 @@
     },
     fees: async () => { S.d.fees = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false })); },
     teachers: async () => { S.d.teachers = await q(sb.from('teachers').select('*').order('full_name')); },
+    tclasses: async () => { S.d.tclasses = await q(sb.from('teacher_classes').select('teacher_id,halaqah_id')); },
     sfaces: async () => { S.d.sfaces = await q(sb.from('student_faces').select('student_id')); },
     tfaces: async () => { S.d.tfaces = await q(sb.from('teacher_faces').select('id,teacher_id,created_at')); },
     tatt: async () => {
@@ -1535,16 +1536,16 @@
   /* ---------- Tuntutan guru (bayaran mengikut jam) ---------- */
   const claimHal = (id) => byId(S.d.halaqah, id);
   const jam = (n) => `${Number(n).toLocaleString('ms-MY', { maximumFractionDigits: 2 })} jam`;
-  const CLAIM_ST = { menunggu: ['warn', 'Menunggu kelulusan'], belum: ['', 'Diluluskan'], dibayar: ['ok', 'Dibayar'], ditolak: ['bad', 'Ditolak'] };
+  const CLAIM_ST = { menunggu: ['warn', 'Menunggu kelulusan'], belum: ['warn', 'Belum dibayar'], dibayar: ['ok', 'Dibayar'], ditolak: ['bad', 'Ditolak'] };
   const claimBadge = (st) => { const [c, l] = CLAIM_ST[st] || ['', st]; return `<span class="badge ${c}">${l}</span>`; };
   const countable = (c) => c.status !== 'ditolak';
   const myTeacher = () => S.d.teachers.find((t) => t.profile_id && t.profile_id === S.user?.id) || null;
   function claimRows(list, actions) {
     return list.map((c) => `<div class="row"><div class="grow"><div class="t">${esc(c.class_name)}</div>
-      <div class="s">${esc(fmtDate(c.work_date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${jam(c.hours)} × ${rm(c.rate)}${c.note ? ' · ' + esc(c.note) : ''}</div></div>
+      <div class="s">${esc(fmtDate(c.work_date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${jam(c.hours)} × ${rm(c.rate)}${String(c.note || '').startsWith('Auto:') ? ' <span class="badge">Auto</span>' : ''}</div>${c.note ? `<div class="s">${esc(String(c.note).replace(/^Auto: /, ''))}</div>` : ''}</div>
       <div style="text-align:right"><div class="t num"${c.status === 'ditolak' ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${rm(c.amount)}</div>${claimBadge(c.status)}</div>
       ${actions === 'review' && c.status === 'menunggu' ? `<div class="row-btns"><button class="btn sm" data-act="claimApprove" data-id="${c.id}">Lulus</button><button class="btn danger sm" data-act="claimReject" data-id="${c.id}">Tolak</button></div>` : ''}
-      ${(actions === true && c.status !== 'dibayar') || (actions === 'mine' && c.status === 'menunggu') ? `<button class="icon-btn" data-act="claimDel" data-id="${c.id}" aria-label="Padam tuntutan">${icon('close')}</button>` : ''}</div>`).join('');
+      ${(actions === true && c.status !== 'dibayar') || (actions === 'mine' && (c.status === 'menunggu' || c.status === 'belum')) ? `<button class="icon-btn" data-act="claimDel" data-id="${c.id}" aria-label="Padam tuntutan">${icon('close')}</button>` : ''}</div>`).join('');
   }
   function claimForm() {
     const d = S.claimDraft || {};
@@ -1593,16 +1594,30 @@
         <strong>${esc(fmtMonth(m))}</strong>
         <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
       <div class="counts claim-counts"><div><b class="num">${jam(totH)}</b><span>Jumlah jam</span></div><div><b class="num">${rm(tot)}</b><span>Jumlah tuntutan</span></div><div><b class="num" style="color:var(--red)">${rm(unpaid)}</b><span>Belum dibayar</span></div></div>
+      <h2 class="sec-title">Jumlah tuntutan setiap guru</h2>
+      ${claimSummary(list)}
       ${pending.length ? `<h2 class="sec-title">Menunggu kelulusan (${pending.length})</h2>
       <div class="panel">${S.d.teachers.filter((t) => pending.some((c) => c.teacher_id === t.id)).map((t) => `<div class="cls-head" style="padding:10px 0 4px;border:0"><div class="grow"><div class="t" style="font-size:15px">${esc(t.full_name)}</div></div></div>${claimRows(pending.filter((c) => c.teacher_id === t.id), 'review')}`).join('')}</div>
       <div style="margin:10px 16px 0"><button class="btn block" data-act="claimApproveAll">Lulus semua (${pending.length} tuntutan, ${rm(sum(pending, (c) => c.amount))})</button></div>` : ''}
       <h2 class="sec-title">Kadar bayaran</h2>
       <div class="rate-row">${rateHtml}</div>
       <p class="hint" style="margin:6px 16px 0">Kadar diubah di Pengurusan → Kelas. Tuntutan lama kekal dengan kadar semasa ia direkod.</p>
-      <h2 class="sec-title">Rekod tuntutan</h2>
-      <div class="panel pad">${S.d.teachers.length ? claimForm() : '<p class="hint">Tambah guru dahulu di halaman Guru.</p>'}</div>
-      <h2 class="sec-title">Ringkasan ${esc(fmtMonth(m))}</h2>
-      <div class="panel">${per || empty('Belum ada tuntutan', 'Rekod sesi mengajar di atas.')}</div>`;
+      <details class="fold"><summary>+ Rekod tuntutan bagi pihak guru</summary><div class="inner">${S.d.teachers.length ? claimForm() : '<p class="hint">Tambah guru dahulu di halaman Guru.</p>'}</div></details>`;
+  }
+  function claimSummary(list) {
+    const rows = S.d.teachers.map((t) => {
+      const cs = list.filter((c) => c.teacher_id === t.id);
+      if (!cs.length) return null;
+      const paid = sum(cs.filter((c) => c.status === 'dibayar'), (c) => c.amount);
+      return { t, n: cs.length, h: sum(cs, (c) => c.hours), amt: sum(cs, (c) => c.amount), paid, owe: sum(cs, (c) => c.amount) - paid };
+    }).filter(Boolean).sort((a, b) => b.amt - a.amt);
+    if (!rows.length) return `<div class="panel">${empty('Belum ada tuntutan bulan ini', 'Guru mengisi tuntutan di menu Tuntutan saya selepas mengajar.')}</div>`;
+    const tot = (k) => sum(rows, (r) => r[k]);
+    return `<div class="panel" style="overflow-x:auto"><table class="tbl claim-tbl"><thead><tr><th>Guru</th><th class="num hide-sm">Sesi</th><th class="num">Jam</th><th class="num">Jumlah</th><th class="num">Belum dibayar</th><th class="hide-sm"></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td><button class="plain" data-act="claimTeacher" data-id="${r.t.id}"><b>${esc(r.t.full_name)}</b></button></td><td class="num hide-sm">${r.n}</td><td class="num">${Number(r.h).toLocaleString('ms-MY', { maximumFractionDigits: 2 })}</td><td class="num"><b>${rm(r.amt)}</b></td>
+        <td class="num">${r.owe ? `<span style="color:var(--red)">${rm(r.owe)}</span>` : '<span class="badge ok">Selesai</span>'}</td>
+        <td class="num hide-sm"><button class="btn ghost sm" data-act="claimTeacher" data-id="${r.t.id}">Butiran</button></td></tr>`).join('')}
+      </tbody><tfoot><tr><td><b>Jumlah</b></td><td class="num hide-sm"><b>${tot('n')}</b></td><td class="num"><b>${Number(tot('h')).toLocaleString('ms-MY', { maximumFractionDigits: 2 })}</b></td><td class="num"><b>${rm(tot('amt'))}</b></td><td class="num"><b>${rm(tot('owe'))}</b></td><td class="hide-sm"></td></tr></tfoot></table></div>`;
   }
   function myClaimView() {
     const t = myTeacher();
@@ -1634,7 +1649,7 @@
         <label class="f"><span>Catatan (pilihan)</span><input name="note" maxlength="120" placeholder="Cth: ganti Ustaz Mad"></label>
         <div class="claim-total">Anggaran tuntutan <b id="myTotal">${rm(claimCalc({ hours, rate: h?.hourly_rate ?? 0 }))}</b></div>
         <button class="btn block" type="submit">Hantar tuntutan</button>
-        <p class="hint" style="margin-top:8px">Kadar mengikut kelas. Tuntutan akan disemak dan diluluskan oleh pentadbir sebelum dibayar.</p>
+        <p class="hint" style="margin-top:8px">Isi selepas setiap sesi mengajar. Kadar mengikut kelas. Tuntutan disimpan terus dan dibayar oleh pihak pusat pada hujung bulan.</p>
       </form>
       <h2 class="sec-title">Tuntutan ${esc(fmtMonth(m))} (${mine.length})</h2>
       <div class="panel">${claimRows(mine, 'mine') || empty('Belum ada tuntutan', 'Isi borang di atas selepas setiap sesi mengajar.')}</div>`;
@@ -1917,7 +1932,8 @@
     const tlist = S.d.teachers.map((t) => {
       const n = faceN(t.id);
       return `<div class="row"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
-        <div class="s">Mula ${String(t.start_time || '08:00').slice(0, 5)}, ${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div></button>
+        <div class="s">Mula ${String(t.start_time || '08:00').slice(0, 5)}, ${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div>
+        <div class="s">${t.profile_id ? 'Akaun log masuk dipautkan' : '<span style="color:var(--gold, #B8860B)">Belum dipautkan kepada akaun log masuk</span>'}</div></button>
         <button class="btn ${n ? 'ghost' : ''} sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula' : 'Daftar muka'}</button></div>`;
     }).join('');
     return `<div class="page-head"><button class="back" data-act="tab" data-tab="more">‹ Lagi</button><h1>Kehadiran guru</h1></div>
@@ -2116,7 +2132,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {} };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -2440,7 +2456,7 @@
       const args = { p_halaqah: val(fd, 'halaqah_id'), p_date: val(fd, 'work_date'), p_hours: Number(val(fd, 'hours')), p_note: nul(val(fd, 'note')) };
       if (!args.p_halaqah || !args.p_date || !(args.p_hours > 0)) { toast('Isi tarikh, kelas dan jumlah jam.', true); return; }
       const h = claimHal(args.p_halaqah);
-      if (await run(() => q(sb.rpc('submit_teacher_claim', args)), `Tuntutan ${rm(claimCalc({ hours: args.p_hours, rate: h?.hourly_rate ?? 0 }))} dihantar untuk kelulusan`)) {
+      if (await run(() => q(sb.rpc('submit_teacher_claim', args)), `Tuntutan ${rm(claimCalc({ hours: args.p_hours, rate: h?.hourly_rate ?? 0 }))} disimpan`)) {
         S.myClaimDraft = { work_date: args.p_date };
         const mm = args.p_date.slice(0, 7) + '-01'; if (mm !== S.claimMonth) S.claimMonth = mm;
         await refresh('claims'); render();
