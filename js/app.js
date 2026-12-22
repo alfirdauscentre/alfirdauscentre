@@ -94,7 +94,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: '', search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -115,6 +115,7 @@
 
   const LOAD = {
     students: async () => { S.d.students = await q(sb.from('students').select('*').order('full_name')); },
+    sc: async () => { S.d.sc = await q(sb.from('student_classes').select('student_id,halaqah_id')); },
     halaqah: async () => { S.d.halaqah = await q(sb.from('halaqah').select('*').order('name')); },
     guardians: async () => { S.d.guardians = await q(sb.from('student_guardians').select('*')); },
     profiles: async () => { S.d.profiles = await q(sb.from('profiles').select('id,full_name,email,phone,role').order('full_name')); },
@@ -227,6 +228,23 @@
   const gradeBadge = (g) => `<span class="badge g-${g}">${GRED[g]}</span>`;
   const empty = (title, text, btn = '') => `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}${btn}</div>`;
 
+  // Kelas pelajar (berbilang). students.halaqah_id ialah kelas utama; student_classes senarai penuh.
+  let SCI = null;
+  const scIndex = () => {
+    if (SCI && SCI.src === S.d.sc) return SCI.map;
+    const map = new Map();
+    for (const r of S.d.sc || []) { if (!map.has(r.student_id)) map.set(r.student_id, []); map.get(r.student_id).push(r.halaqah_id); }
+    SCI = { src: S.d.sc, map }; return map;
+  };
+  const classIds = (s) => {
+    const ids = (scIndex().get(s.id) || []).slice();
+    if (s.halaqah_id) { const i = ids.indexOf(s.halaqah_id); if (i > 0) { ids.splice(i, 1); ids.unshift(s.halaqah_id); } else if (i < 0) ids.unshift(s.halaqah_id); }
+    return ids.filter((id) => byId(S.d.halaqah, id));
+  };
+  const classesOf = (s) => classIds(s).map((id) => byId(S.d.halaqah, id));
+  const inClass = (s, hid) => classIds(s).includes(hid);
+  const classNames = (s) => { const c = classesOf(s); return c.length ? c.map((h) => h.name).join(' · ') : 'Tiada kelas'; };
+  const monthlyFeeOf = (s) => { const f = classesOf(s).filter((h) => h.monthly_fee != null); return f.length ? sum(f, (h) => h.monthly_fee) : null; };
   const isMonthly = (f) => (f.fee_type || 'bulanan') === 'bulanan';
   const feeLabel = (f) => (isMonthly(f) ? `Yuran ${fmtMonth(f.period)}` : 'Yuran pendaftaran');
   const feeExtra = (f) => [Number(f.discount) > 0 ? `diskaun ${rm(f.discount)}` : '', f.note].filter(Boolean).join(', ');
@@ -438,13 +456,13 @@
       };
       const kelas = Object.keys(CAT).map((cat) => {
         const hals = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat);
-        const ids = aktif.filter((s) => hals.some((h) => h.id === s.halaqah_id)).map((s) => s.id);
+        const ids = aktif.filter((s) => hals.some((h) => inClass(s, h.id))).map((s) => s.id);
         return { cat, hals, ids };
       });
-      const noHal = aktif.filter((s) => !s.halaqah_id || !byId(S.d.halaqah, s.halaqah_id)).map((s) => s.id);
+      const noHal = aktif.filter((s) => !classIds(s).length).map((s) => s.id);
       const kelasHtml = kelas.map(({ cat, hals, ids }) => `
         <div class="cat-head"><div><div class="t">${CAT[cat]}</div><div class="s">${hals.length} kelas</div></div><div class="big-n">${ids.length}</div></div>
-        <div class="panel">${hals.length ? hals.map((h) => halRow(h.name, aktif.filter((s) => s.halaqah_id === h.id).map((s) => s.id), h.schedule)).join('')
+        <div class="panel">${hals.length ? hals.map((h) => halRow(h.name, aktif.filter((s) => inClass(s, h.id)).map((s) => s.id), h.schedule)).join('')
           : `<p class="hint" style="padding:12px 0">Belum ada kelas. Tambah di Lagi → Kelas.</p>`}</div>`).join('')
         + (noHal.length ? `<div class="panel">${halRow('Belum ada kelas', noHal, '')}</div>` : '');
 
@@ -627,7 +645,7 @@
     return list.map((s) => {
       const done = juzDone(s.id);
       return `<button class="row" data-act="student" data-id="${s.id}" style="flex-wrap:wrap;gap:8px 12px">
-        <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(halName(s.halaqah_id))}${s.status !== 'aktif' ? `, ${esc(s.status)}` : ''}</div></div>
+        <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(classNames(s))}${s.status !== 'aktif' ? `, ${esc(s.status)}` : ''}</div></div>
         <div class="right s num">${done} juzuk</div>
         <div style="flex-basis:100%">${strip(s.id)}</div></button>`;
     }).join('');
@@ -635,7 +653,7 @@
 
   function attendanceView() {
     const date = S.attDate;
-    const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || s.halaqah_id === S.attHalaqah));
+    const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
     const done = list.filter((s) => rec.has(s.id)).length;
     return `<div style="margin:12px 16px 0" class="two">
@@ -701,7 +719,11 @@
       <label class="f"><span>Nama penuh</span><input name="full_name" required value="${esc(s?.full_name)}" autocomplete="off"></label>
       <div class="two"><label class="f"><span>Tarikh lahir</span><input type="date" name="date_of_birth" value="${s?.date_of_birth || ''}" max="${today()}"></label>
       <label class="f"><span>Tarikh daftar</span><input type="date" name="enrolled_at" value="${s?.enrolled_at || today()}"></label></div>
-      <label class="f"><span>Kelas</span><select name="halaqah_id"><option value="">Tiada</option>${optList(S.d.halaqah, s?.halaqah_id)}</select></label>
+      <div class="f"><span>Kelas (boleh pilih lebih daripada satu)</span>
+        ${Object.keys(CAT).map((cat) => { const hs = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat); if (!hs.length) return '';
+          const mine = s ? classIds(s) : [];
+          return `<div class="cls-group"><div class="cls-cat">${esc(CAT_SHORT[cat])}</div>${hs.map((h) => `<label class="check"><input type="checkbox" name="classes" value="${h.id}"${mine.includes(h.id) ? ' checked' : ''}> ${esc(h.name)}${h.schedule ? `<small>${esc(h.schedule)}</small>` : ''}</label>`).join('')}</div>`; }).join('')}
+      </div>
       ${s ? `<label class="f"><span>Status</span><select name="status">${['aktif', 'tamat', 'berhenti'].map((v) => `<option value="${v}"${s.status === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label>` : ''}
       <label class="f"><span>Catatan (pilihan)</span><textarea name="notes" rows="2">${esc(s?.notes)}</textarea></label>
       <button class="btn block" type="submit">${s ? 'Simpan perubahan' : 'Tambah pelajar'}</button></form>`;
@@ -716,7 +738,7 @@
     const recs = S.stuHaf[id] || S.d.hafazan.filter((h) => h.student_id === id).slice(0, 5);
     const admin = isAdmin();
     const age = ageOf(s.date_of_birth);
-    return `<p class="s">${esc(halName(s.halaqah_id))}${age !== null ? `, ${age} tahun` : ''} <span class="badge ${s.status === 'aktif' ? 'ok' : 'warn'}">${esc(s.status)}</span></p>
+    return `<p class="s">${esc(classNames(s))}${age !== null ? `, ${age} tahun` : ''} <span class="badge ${s.status === 'aktif' ? 'ok' : 'warn'}">${esc(s.status)}</span></p>
       <h3>Peta juzuk (${juzDone(id)} selesai)</h3>
       <p class="hint" style="margin-bottom:10px">Ketik sekali untuk “sedang dihafaz”, dua kali untuk “selesai”, tiga kali untuk kosongkan.</p>
       ${juzGrid(id, true)}
@@ -746,7 +768,9 @@
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         <button class="btn danger sm" data-act="regFeeDel" data-id="${f.id}">Padam</button></div></div>`;
     }
-    const base = byId(S.d.halaqah, s.halaqah_id)?.registration_fee;
+    const regByCat = {};
+    classesOf(s).forEach((h) => { if (h.registration_fee != null) regByCat[h.category] = Math.max(regByCat[h.category] || 0, Number(h.registration_fee)); });
+    const base = Object.keys(regByCat).length ? sum(Object.values(regByCat), (x) => x) : null;
     return `<h3>Yuran pendaftaran</h3>
       <form data-form="regFee" class="panel pad" style="margin:8px 0"><input type="hidden" name="student_id" value="${s.id}">
         <div class="two"><label class="f" style="margin-top:0"><span>Yuran asal (RM)</span><input name="base" id="regBase" type="number" inputmode="decimal" min="0" step="0.01" required value="${base != null ? Number(base) : ''}"></label>
@@ -829,7 +853,7 @@
       const m = monthStart();
       const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m && isMonthly(f));
       const owed = sum(S.d.fees.filter((f) => f.student_id === c.id && f.status !== 'dibayar'), (f) => f.amount);
-      const kelas = byId(S.d.halaqah, c.halaqah_id);
+      const kls = classesOf(c); const kelas = kls[0];
       const cat = kelas?.category || 'tahfiz';
       const recs = S.d.hafazan.filter((h) => h.student_id === c.id);
       const last = recs[0];
@@ -846,9 +870,9 @@
         <section class="hero-kid">
           <div class="hero-greet">Assalamualaikum${parent ? ', ' + esc(parent) : ''}</div>
           <div class="hero-row"><div class="grow"><h1 class="hero-name">${esc(c.full_name)}</h1>
-            <div class="hero-chips"><span class="hero-chip gold">${esc(CAT_SHORT[cat])}</span><span class="hero-chip">${esc(halName(c.halaqah_id))}</span></div></div>
+            <div class="hero-chips"><span class="hero-chip gold">${esc(CAT_SHORT[cat])}</span>${kls.length ? kls.map((h) => `<span class="hero-chip">${esc(h.name)}</span>`).join('') : '<span class="hero-chip">Tiada kelas</span>'}</div></div>
             ${ringHtml}</div>
-          ${kelas?.schedule ? `<div class="hero-greet" style="margin-top:12px">Jadual: ${esc(kelas.schedule)}</div>` : ''}
+          ${kls.filter((h) => h.schedule).map((h, i) => `<div class="hero-greet" style="margin-top:${i ? 2 : 12}px">${kls.length > 1 ? esc(h.name) + ': ' : 'Jadual: '}${esc(h.schedule)}</div>`).join('')}
         </section>
         <div class="tiles">
           <div class="tile t-green"><div class="ic">${icon('cal')}</div><div class="k">Kehadiran 30 hari</div><div class="v">${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</div></div>
@@ -1258,7 +1282,7 @@
       stopKiosk(); S.kiosk = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -1306,7 +1330,7 @@
     },
     async attAll() {
       const rec = new Set(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => a.student_id));
-      const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || s.halaqah_id === S.attHalaqah) && !rec.has(s.id))
+      const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)) && !rec.has(s.id))
         .map((s) => ({ student_id: s.id, attended_on: S.attDate, status: 'hadir' }));
       if (!rows.length) return;
       if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on' })), `${rows.length} pelajar ditandakan hadir`)) {
@@ -1318,13 +1342,13 @@
     genFees() {
       const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       const todo = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id));
-      const feeOf = (s) => byId(S.d.halaqah, s.halaqah_id)?.monthly_fee;
+      const feeOf = (s) => monthlyFeeOf(s);
       const withFee = todo.filter((s) => feeOf(s) != null);
       const noFee = todo.length - withFee.length;
       const total = sum(withFee, (s) => feeOf(s));
       openSheet('Jana yuran', `<p class="s">Yuran ${esc(fmtMonth(S.month))} akan dicipta untuk ${todo.length} pelajar aktif yang belum ada yuran bulan ini. Setiap pelajar dikenakan yuran bulanan kelasnya.</p>
-        ${withFee.length ? `<div class="panel" style="margin:12px 0 0">${S.d.halaqah.filter((h) => h.monthly_fee != null && withFee.some((s) => s.halaqah_id === h.id))
-          .map((h) => { const n = withFee.filter((s) => s.halaqah_id === h.id).length; return `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${n} pelajar x ${rm(h.monthly_fee)}</div></div><div class="right t num">${rm(n * h.monthly_fee)}</div></div>`; }).join('')}
+        ${withFee.length ? `<div class="panel" style="margin:12px 0 0">${S.d.halaqah.filter((h) => h.monthly_fee != null && withFee.some((s) => inClass(s, h.id)))
+          .map((h) => { const n = withFee.filter((s) => inClass(s, h.id)).length; return `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${n} pelajar x ${rm(h.monthly_fee)}</div></div><div class="right t num">${rm(n * h.monthly_fee)}</div></div>`; }).join('')}
           <div class="row"><div class="grow t">Jumlah</div><div class="right t num">${rm(total)}</div></div></div>` : ''}
         <form data-form="genFees">
         ${noFee ? `<label class="f"><span>Yuran untuk ${noFee} pelajar tanpa kelas atau tanpa yuran kelas (RM)</span>
@@ -1396,14 +1420,25 @@
       const fd = new FormData(f);
       const row = {
         full_name: val(fd, 'full_name'), date_of_birth: nul(val(fd, 'date_of_birth')), enrolled_at: nul(val(fd, 'enrolled_at')) || today(),
-        halaqah_id: nul(val(fd, 'halaqah_id')), notes: nul(val(fd, 'notes'))
+        notes: nul(val(fd, 'notes'))
       };
-      const id = val(fd, 'id');
+      const classes = fd.getAll('classes').map(String);
+      let id = val(fd, 'id');
+      const prev = id && byId(S.d.students, id)?.halaqah_id;
+      row.halaqah_id = prev && classes.includes(prev) ? prev : classes[0] || null;
       if (id) row.status = val(fd, 'status');
       if (id) delete S.stuHaf[id];
-      const ok = await run(() => q(id ? sb.from('students').update(row).eq('id', id) : sb.from('students').insert(row)), id ? 'Perubahan disimpan' : 'Pelajar ditambah');
+      const ok = await run(async () => {
+        if (id) await q(sb.from('students').update(row).eq('id', id));
+        else id = (await q(sb.from('students').insert(row).select('id').single())).id;
+        // Selaraskan senarai kelas pelajar
+        const cur = (S.d.sc || []).filter((r) => r.student_id === id).map((r) => r.halaqah_id);
+        const del = cur.filter((h) => !classes.includes(h)); const add = classes.filter((h) => !cur.includes(h));
+        if (del.length) await q(sb.from('student_classes').delete().eq('student_id', id).in('halaqah_id', del));
+        if (add.length) await q(sb.from('student_classes').insert(add.map((h) => ({ student_id: id, halaqah_id: h }))));
+      }, val(fd, 'id') ? 'Perubahan disimpan' : 'Pelajar ditambah');
       if (ok) {
-        await refresh('students');
+        await refresh('students', 'sc'); id = val(fd, 'id') || null;
         if (id) { openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id }); loadStudentHafazan(id).then(refreshSheet); } else closeSheet();
         render();
       }
@@ -1462,7 +1497,7 @@
       if (raw != null && !(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
       const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       const rows = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id)).map((s) => {
-        const kf = byId(S.d.halaqah, s.halaqah_id)?.monthly_fee;
+        const kf = monthlyFeeOf(s);
         return { student_id: s.id, period: S.month, amount: kf != null ? Number(kf) : amt };
       }).filter((r) => r.amount != null);
       if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }
@@ -1544,7 +1579,7 @@
     if (e.target.id === 'hafStudent') {
       // Ikut kategori halaqah pelajar secara lalai; pengajar masih boleh menukarnya.
       const s = byId(S.d.students, e.target.value);
-      const h = s && byId(S.d.halaqah, s.halaqah_id);
+      const h = s && classesOf(s)[0];
       if (h?.category && h.category !== S.recCat) setRecCat(h.category);
     }
     if (e.target.classList.contains('role-select')) {
@@ -1563,7 +1598,7 @@
     try {
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
       const role = S.profile.role;
-      const keys = role === 'kiosk' ? [] : ['students', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
+      const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday');
       if (role === 'ustaz') keys.push('teachers');
