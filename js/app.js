@@ -94,6 +94,7 @@
     user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    megaphone: '<path d="M3.5 10v4a1 1 0 0 0 1 1H7l6 4V5L7 9H4.5a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>'
   };
@@ -106,7 +107,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: '', search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -148,6 +149,7 @@
       const m = S.claimMonth || monthStart();
       S.d.claims = await q(sb.from('teacher_claims').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)).order('work_date', { ascending: false }).order('created_at', { ascending: false }));
     },
+    site: async () => { const r = await q(sb.from('site_content').select('data,updated_at').eq('key', 'program').maybeSingle()); S.d.site = r?.data || null; S.siteAt = r?.updated_at || null; },
     tattToday: async () => { S.d.tattToday = await q(sb.from('teacher_attendance').select('*').eq('work_date', klDay())); },
     ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
   };
@@ -376,7 +378,7 @@
   const ADMIN_NAV = [
     ['Utama', [['home', 'Ringkasan', 'grid']]],
     ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book'], ['fees', 'Yuran', 'coin']]],
-    ['Pengurusan', [['kelas', 'Kelas', 'school'], ['guru', 'Guru', 'teacher'], ['tuntutan', 'Tuntutan guru', 'clock'], ['ibubapa', 'Ibu bapa', 'family'], ['ann', 'Pengumuman', 'bell']]],
+    ['Pengurusan', [['kelas', 'Kelas', 'school'], ['guru', 'Guru', 'teacher'], ['tuntutan', 'Tuntutan guru', 'clock'], ['ibubapa', 'Ibu bapa', 'family'], ['ann', 'Pengumuman', 'bell'], ['iklan', 'Halaman iklan', 'megaphone']]],
     ['Tetapan', [['users', 'Pengguna & peranan', 'shield'], ['akaun', 'Akaun saya', 'user']]]
   ];
   const USTAZ_NAV = [
@@ -727,6 +729,7 @@
         ${link('kelas', `Kelas (${S.d.halaqah.length})`, 'Tambah kelas, jadual, yuran dan lokasi')}
         ${link('guru', 'Guru dan kehadiran guru', 'Imbasan muka, laporan masuk dan keluar, mod kiosk')}
         ${link('tuntutan', 'Tuntutan guru', 'Bayaran guru mengikut jam mengajar')}
+        ${link('iklan', 'Halaman iklan', 'Ubah program, jadual dan yuran di alfirdauscentre.com/program')}
         ${link('ibubapa', `Ibu bapa (${parents.length})`, 'Ibu bapa berdaftar dan anak yang dipautkan')}
         ${link('ann', `Pengumuman (${S.d.ann.length})`, 'Hantar dan urus pengumuman kepada ibu bapa')}
         ${link('users', `Pengguna dan peranan (${S.d.profiles.length})`, 'Pentadbir, ustaz, ibu bapa dan peranti kiosk')}
@@ -762,6 +765,7 @@
 
   ADMIN_VIEWS.guru = () => guruView();
   ADMIN_VIEWS.tuntutan = () => claimView();
+  ADMIN_VIEWS.iklan = () => siteView();
 
   /* Ustaz: sama seperti pihak pusat tetapi tanpa yuran dan pentadbiran */
   const USTAZ_VIEWS = {
@@ -1370,6 +1374,84 @@
     return `https://wa.me/${ph}?text=${encodeURIComponent(txt)}`;
   }
 
+  /* ---------- Halaman iklan awam (/program/) ---------- */
+  const SITE_URL = 'https://alfirdauscentre.com/program/';
+  const SITE_COLORS = { hijau: 'Hijau', emas: 'Emas', biru: 'Biru' };
+  const SITE_ICONS = { buku: 'Buku', bintang: 'Bintang', orang: 'Orang', keluarga: 'Keluarga', jam: 'Jam' };
+  const siteBlank = () => ({ color: 'hijau', icon: 'buku', badge: '', title: '', who: '', price: '', price_unit: 'sebulan', price_note: '', schedule: [], features: [], gift_title: 'Percuma untuk pendaftaran awal', gift: '', button: 'Daftar kelas ini', wa: '', hidden: false });
+  const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  function collectSite(f) {
+    const g = (n) => (f.elements[n]?.value ?? '').trim();
+    const d = { tag: g('tag'), headline: g('headline'), lead: g('lead'), phone: g('phone'), location: g('location'), maps_url: g('maps_url'),
+      quick: [0, 1, 2].map((i) => ({ v: g(`qv${i}`), l: g(`ql${i}`) })), programs: [], faq: [] };
+    const n = Number(f.dataset.np || 0);
+    for (let i = 0; i < n; i++) {
+      d.programs.push({ color: g(`p${i}_color`), icon: g(`p${i}_icon`), badge: g(`p${i}_badge`), title: g(`p${i}_title`), who: g(`p${i}_who`),
+        price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
+        features: lines(f.elements[`p${i}_features`]?.value), gift_title: g(`p${i}_gift_title`), gift: g(`p${i}_gift`), button: g(`p${i}_button`),
+        wa: (f.elements[`p${i}_wa`]?.value || '').replace(/\r/g, ''), hidden: !!f.elements[`p${i}_hidden`]?.checked });
+    }
+    const nf = Number(f.dataset.nf || 0);
+    for (let i = 0; i < nf; i++) d.faq.push({ q: g(`f${i}_q`), a: g(`f${i}_a`) });
+    return d;
+  }
+  function siteView() {
+    const d = S.siteDraft || S.d.site || { quick: [], programs: [], faq: [] };
+    const inp = (name, label, val, extra = '') => `<label class="f"><span>${label}</span><input name="${name}" value="${esc(val ?? '')}" ${extra}></label>`;
+    const ta = (name, label, val, rows = 3, hint = '') => `<label class="f"><span>${label}</span><textarea name="${name}" rows="${rows}">${esc(val ?? '')}</textarea>${hint ? `<small class="hint">${hint}</small>` : ''}</label>`;
+    const sel = (name, label, opts, val) => `<label class="f"><span>${label}</span><select name="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${val === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`;
+    const progs = d.programs || [];
+    const faq = d.faq || [];
+    const progHtml = progs.map((p, i) => `<details class="fold site-p"${S.siteOpen === i ? ' open' : ''}><summary>${esc(p.title || 'Program baharu')}${p.hidden ? ' <span class="badge warn">Disembunyikan</span>' : ''}</summary><div class="inner">
+        ${inp(`p${i}_title`, 'Nama program', p.title, 'required maxlength="80"')}
+        ${inp(`p${i}_who`, 'Untuk siapa / kekerapan', p.who, 'placeholder="Cth: Kanak-kanak 4 hingga 15 tahun · 3 kali seminggu"')}
+        <div class="two">${inp(`p${i}_price`, 'Harga', p.price, 'placeholder="Cth: RM50"')}${inp(`p${i}_price_unit`, 'Unit harga', p.price_unit, 'placeholder="Cth: sebulan"')}</div>
+        ${inp(`p${i}_price_note`, 'Nota harga', p.price_note, 'placeholder="Cth: Yuran pendaftaran RM20 (sekali sahaja)"')}
+        ${ta(`p${i}_schedule`, 'Jadual', (p.schedule || []).join('\n'), 5, 'Satu baris satu jadual, format <b>Nama | Waktu</b>. Mulakan dengan * untuk baris berwarna (tajuk). Biarkan kosong jika tiada jadual.')}
+        ${ta(`p${i}_features`, 'Kelebihan (satu baris satu perkara)', (p.features || []).join('\n'), 4)}
+        <div class="two">${inp(`p${i}_gift_title`, 'Tajuk hadiah', p.gift_title)}${inp(`p${i}_gift`, 'Hadiah (kosongkan jika tiada)', p.gift)}</div>
+        <div class="two">${inp(`p${i}_badge`, 'Lencana (pilihan)', p.badge, 'placeholder="Cth: Paling popular"')}${inp(`p${i}_button`, 'Teks butang', p.button)}</div>
+        <div class="two">${sel(`p${i}_color`, 'Warna kad', SITE_COLORS, p.color)}${sel(`p${i}_icon`, 'Ikon', SITE_ICONS, p.icon)}</div>
+        ${ta(`p${i}_wa`, 'Mesej WhatsApp yang disediakan', p.wa, 5, 'Mesej ini muncul automatik bila orang menekan butang program ini.')}
+        <label class="check"><input type="checkbox" name="p${i}_hidden"${p.hidden ? ' checked' : ''}><span>Sembunyikan program ini daripada halaman</span></label>
+        <div class="actions"><button type="button" class="btn ghost sm" data-act="siteMove" data-i="${i}" data-n="-1"${i === 0 ? ' disabled' : ''}>↑ Naik</button>
+          <button type="button" class="btn ghost sm" data-act="siteMove" data-i="${i}" data-n="1"${i === progs.length - 1 ? ' disabled' : ''}>↓ Turun</button>
+          <button type="button" class="btn danger sm" data-act="siteDelP" data-i="${i}">Padam program</button></div>
+      </div></details>`).join('');
+    const faqHtml = faq.map((f, i) => `<div class="site-faq">${inp(`f${i}_q`, `Soalan ${i + 1}`, f.q)}${ta(`f${i}_a`, 'Jawapan', f.a, 2)}
+      <button type="button" class="btn danger sm" data-act="siteDelF" data-i="${i}">Padam soalan</button></div>`).join('');
+    return `<div class="page-head"><h1>Halaman iklan</h1><p class="sub">${S.siteAt ? `Dikemas kini ${esc(fmtDate(localDay(S.siteAt)))}` : 'Kandungan halaman awam'}</p></div>
+      <div class="site-link panel pad"><div class="grow"><div class="s">Link untuk dikongsi</div><b>${SITE_URL.replace('https://', '')}</b></div>
+        <div class="actions" style="margin:0"><button class="btn ghost sm" data-act="siteCopy">Salin link</button><a class="btn sm" href="program/" target="_blank" rel="noopener">Lihat halaman</a></div></div>
+      ${S.siteDraft ? '<div class="warn-hint" style="margin:12px 16px 0">Ada perubahan yang belum disimpan.</div>' : ''}
+      <form data-form="site" id="siteForm" data-np="${progs.length}" data-nf="${faq.length}">
+        <h2 class="sec-title">Bahagian atas</h2>
+        <div class="panel pad">
+          ${inp('tag', 'Label kecil', d.tag)}
+          ${inp('headline', 'Tajuk utama', d.headline, 'required')}<small class="hint">Letak perkataan di antara * * untuk warna emas. Cth: Bimbing anak *membaca Al-Quran* dengan yakin</small>
+          ${ta('lead', 'Penerangan ringkas', d.lead, 3)}
+          <div class="site-quick">${[0, 1, 2].map((i) => `<div class="two">${inp(`qv${i}`, `Angka ${i + 1}`, d.quick?.[i]?.v, 'placeholder="Cth: RM50"')}${inp(`ql${i}`, 'Keterangan', d.quick?.[i]?.l)}</div>`).join('')}</div>
+        </div>
+        <h2 class="sec-title">Hubungi</h2>
+        <div class="panel pad">
+          <div class="two">${inp('phone', 'No. telefon / WhatsApp', d.phone, 'required inputmode="tel"')}${inp('location', 'Lokasi', d.location)}</div>
+          ${inp('maps_url', 'Link Google Maps (pilihan)', d.maps_url, 'type="url" placeholder="https://maps.app.goo.gl/..."')}
+        </div>
+        <h2 class="sec-title">Program (${progs.length})</h2>
+        <div class="site-progs">${progHtml}</div>
+        <div style="margin:10px 16px 0"><button type="button" class="btn ghost block" data-act="siteAddP">+ Tambah program</button></div>
+        <h2 class="sec-title">Soalan lazim (${faq.length})</h2>
+        <div class="panel pad">${faqHtml || '<p class="hint">Tiada soalan.</p>'}<button type="button" class="btn ghost block" data-act="siteAddF" style="margin-top:10px">+ Tambah soalan</button></div>
+        <div class="site-save"><button class="btn block" type="submit">Simpan dan terbitkan</button>
+          ${S.siteDraft ? '<button type="button" class="btn ghost block" data-act="siteReset" style="margin-top:8px">Batal perubahan</button>' : ''}</div>
+      </form>`;
+  }
+  function siteEdit(fn) {
+    const f = $('#siteForm');
+    const d = f ? collectSite(f) : structuredClone(S.d.site || { quick: [], programs: [], faq: [] });
+    fn(d); S.siteDraft = d; render();
+  }
+
   function guruView() {
     const day = S.guruDate || (S.guruDate = klDay());
     const todayKL = klDay();
@@ -1523,6 +1605,13 @@
       if (!ids.length || !confirm(`Tandakan ${ids.length} tuntutan sebagai dibayar?`)) return;
       if (await run(() => q(sb.from('teacher_claims').update({ status: 'dibayar', paid_on: today() }).in('id', ids)), 'Ditandakan dibayar')) { await refresh('claims'); render(); claimTeacherSheet(el.dataset.id); }
     },
+    siteAddP() { siteEdit((d) => { d.programs.push(siteBlank()); S.siteOpen = d.programs.length - 1; }); },
+    siteDelP(el) { if (!confirm('Padam program ini dari halaman iklan?')) return; siteEdit((d) => { d.programs.splice(Number(el.dataset.i), 1); S.siteOpen = null; }); },
+    siteMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.programs.length) return; [d.programs[i], d.programs[j]] = [d.programs[j], d.programs[i]]; S.siteOpen = j; }); },
+    siteAddF() { siteEdit((d) => { d.faq.push({ q: '', a: '' }); }); },
+    siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
+    siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
+    async siteCopy() { try { await navigator.clipboard.writeText(SITE_URL); toast('Link disalin'); } catch { prompt('Salin link ini:', SITE_URL); } },
     dashK(el) { S.dashK = el.dataset.k; render(); },
     dashC(el) { S.dashC = el.dataset.k; render(); },
     navOpen() { S.navOpen = true; $('.sshell')?.classList.add('nav-open'); },
@@ -1534,7 +1623,7 @@
       stopKiosk(); S.kiosk = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -1783,6 +1872,15 @@
       const ok = await run(() => q(id ? sb.from('halaqah').update(row).eq('id', id) : sb.from('halaqah').insert(row)), id ? 'Kelas dikemas kini' : 'Kelas ditambah');
       if (ok) { await refresh('halaqah'); if (id) closeSheet(); keepOpen(render); }
     },
+    async site(f) {
+      const d = collectSite(f);
+      if (!d.headline) { toast('Isi tajuk utama.', true); return; }
+      if (d.programs.some((p) => !p.title)) { toast('Setiap program perlu ada nama.', true); return; }
+      if (d.maps_url && !/^https:\/\//.test(d.maps_url)) { toast('Link peta mesti bermula dengan https://', true); return; }
+      if (await run(() => q(sb.from('site_content').upsert({ key: 'program', data: d, updated_at: new Date().toISOString() })), 'Halaman iklan dikemas kini')) {
+        S.siteDraft = null; S.siteOpen = null; await refresh('site'); render();
+      }
+    },
     async claim(f) {
       const fd = new FormData(f);
       const h = claimHal(val(fd, 'halaqah_id'));
@@ -1883,7 +1981,7 @@
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians');
-      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims');
+      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
       if (role === 'ustaz') keys.push('teachers');
       await loadKeys(keys);
       buildJI();

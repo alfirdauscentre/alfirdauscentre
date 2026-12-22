@@ -847,3 +847,17 @@ body.dark {
 body.dark .claim-total b { color: #F6D98A; }
 .claim-counts b { font-size: 17px; }
 .claim-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Editor halaman iklan */
+.site-link { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 16px 0; }
+.site-link b { font-size: 15px; word-break: break-all; }
+.site-progs { margin: 0 16px; }
+.site-progs details.fold { margin: 0 0 10px; }
+.site-progs summary .badge { margin-left: 6px; }
+.site-faq { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.site-faq .btn { margin-top: 8px; }
+.site-save { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); margin: 18px 16px 0; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); z-index: 4; }
+@media (min-width: 900px) { .site-save { bottom: 16px; } }
+#siteForm small.hint { display: block; margin-top: 4px; font-size: 12.5px; }
+#siteForm .sec-title { margin-top: 22px; }
+@media (max-width: 599px) { .site-link .grow { flex-basis: 100%; } .site-link b { word-break: normal; } }
