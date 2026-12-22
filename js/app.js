@@ -94,6 +94,7 @@
     user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>'
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -105,7 +106,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: '', search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -142,6 +143,10 @@
     tatt: async () => {
       const m = (S.guruDate || klDay()).slice(0, 7) + '-01';
       S.d.tatt = await q(sb.from('teacher_attendance').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)));
+    },
+    claims: async () => {
+      const m = S.claimMonth || monthStart();
+      S.d.claims = await q(sb.from('teacher_claims').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)).order('work_date', { ascending: false }).order('created_at', { ascending: false }));
     },
     tattToday: async () => { S.d.tattToday = await q(sb.from('teacher_attendance').select('*').eq('work_date', klDay())); },
     ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
@@ -371,7 +376,7 @@
   const ADMIN_NAV = [
     ['Utama', [['home', 'Ringkasan', 'grid']]],
     ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book'], ['fees', 'Yuran', 'coin']]],
-    ['Pengurusan', [['kelas', 'Kelas', 'school'], ['guru', 'Guru', 'teacher'], ['ibubapa', 'Ibu bapa', 'family'], ['ann', 'Pengumuman', 'bell']]],
+    ['Pengurusan', [['kelas', 'Kelas', 'school'], ['guru', 'Guru', 'teacher'], ['tuntutan', 'Tuntutan guru', 'clock'], ['ibubapa', 'Ibu bapa', 'family'], ['ann', 'Pengumuman', 'bell']]],
     ['Tetapan', [['users', 'Pengguna & peranan', 'shield'], ['akaun', 'Akaun saya', 'user']]]
   ];
   const USTAZ_NAV = [
@@ -577,6 +582,8 @@
       if (admin && notGen) att.push(['coin', 'warn', `Yuran ${fmtMonth(m).split(' ')[0]} belum dijana`, `${notGen} pelajar aktif`, 'data-act="tab" data-tab="fees"']);
       if (admin && oweList.filter(([, o]) => o.n > 1).length) att.push(['coin', 'bad', `${oweList.filter(([, o]) => o.n > 1).length} pelajar tertunggak lebih sebulan`, `Jumlah tunggakan ${rm(oweTotal)}`, 'data-act="tab" data-tab="fees"']);
       if (absent3.length) att.push(['close', 'bad', `${absent3.length} pelajar tidak hadir 3 kali atau lebih`, absent3.slice(0, 2).map((s) => s.full_name).join(', ') + (absent3.length > 2 ? '…' : ''), `data-act="student" data-id="${absent3[0].id}"`]);
+      const claimOwe = (S.d.claims || []).filter((c) => c.status !== 'dibayar' && c.work_date >= m);
+      if (admin && claimOwe.length) att.push(['clock', 'info', `Tuntutan guru belum dibayar ${rm(sum(claimOwe, (c) => c.amount))}`, `${claimOwe.length} sesi bulan ini`, 'data-act="nav" data-tab="tuntutan"']);
       if (noClass.length) att.push(['users', 'info', `${noClass.length} pelajar belum ada kelas`, noClass.slice(0, 2).map((s) => s.full_name).join(', '), 'data-act="tab" data-tab="students"']);
       if (admin && guru.length && guruHadir < guru.length) att.push(['users', 'info', `${guru.length - guruHadir} guru belum imbas masuk`, 'Kehadiran guru hari ini', 'data-act="tab" data-tab="guru"']);
       const attHtml = att.length ? att.map(([ic, tone, a, b, act]) => `<button class="att-item at-${tone}" ${act}><span class="ai-ic">${icon(ic)}</span><span class="grow"><b>${esc(a)}</b><small>${esc(b)}</small></span></button>`).join('')
@@ -719,6 +726,7 @@
       return `<div class="page-head"><h1>Lagi</h1></div>
         ${link('kelas', `Kelas (${S.d.halaqah.length})`, 'Tambah kelas, jadual, yuran dan lokasi')}
         ${link('guru', 'Guru dan kehadiran guru', 'Imbasan muka, laporan masuk dan keluar, mod kiosk')}
+        ${link('tuntutan', 'Tuntutan guru', 'Bayaran guru mengikut jam mengajar')}
         ${link('ibubapa', `Ibu bapa (${parents.length})`, 'Ibu bapa berdaftar dan anak yang dipautkan')}
         ${link('ann', `Pengumuman (${S.d.ann.length})`, 'Hantar dan urus pengumuman kepada ibu bapa')}
         ${link('users', `Pengguna dan peranan (${S.d.profiles.length})`, 'Pentadbir, ustaz, ibu bapa dan peranti kiosk')}
@@ -733,17 +741,8 @@
           ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
         </div>`; },
     kelas() { return `<div class="page-head"><h1>Kelas</h1><p class="sub">${S.d.halaqah.length} kelas</p></div><div class="panel pad">
-          <form data-form="halaqah">
-            <label class="f"><span>Nama kelas</span><input name="name" required maxlength="80"></label>
-            <label class="f"><span>Kategori kelas</span><select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-            <div class="two"><label class="f"><span>Yuran bulanan (RM)</span><input name="monthly_fee" type="number" inputmode="decimal" min="0" step="0.01"></label>
-            <label class="f"><span>Yuran pendaftaran (RM)</span><input name="registration_fee" type="number" inputmode="decimal" min="0" step="0.01"></label></div>
-            <label class="f"><span>Lokasi</span><input name="location" placeholder="Cth: Cawangan Kota Bharu"></label>
-            <div class="two"><label class="f"><span>Ustaz / ustazah</span><input name="teacher_name"></label>
-            <label class="f"><span>Jadual</span><input name="schedule" placeholder="Cth: Ahad-Khamis, 8 pagi"></label></div>
-            <button class="btn block" type="submit">Tambah kelas</button>
-          </form>
-          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
+          ${halaqahForm(null)}
+          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div><div class="s">Bayaran guru ${rm(h.hourly_rate ?? 18)} sejam, ${Number(h.session_hours ?? 1)} jam setiap sesi</div></div><button class="btn ghost sm" data-act="halEdit" data-id="${h.id}">Ubah</button></div>`).join('')}</div>` : ''}
         </div>`; },
     ibubapa() { const parents = S.d.profiles.filter((p) => p.role === 'penjaga'); return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div><div class="panel pad">
           ${parents.length ? `<div class="panel" style="margin:0">${parents.map((p) => {
@@ -762,6 +761,7 @@
   };
 
   ADMIN_VIEWS.guru = () => guruView();
+  ADMIN_VIEWS.tuntutan = () => claimView();
 
   /* Ustaz: sama seperti pihak pusat tetapi tanpa yuran dan pentadbiran */
   const USTAZ_VIEWS = {
@@ -1273,6 +1273,103 @@
       <div style="font-size:24px;font-weight:700">${at.length}<small style="font-size:14px;color:var(--mut);font-weight:600"> / ${act.length}</small>${late ? ` <span class="badge warn">${late} lewat</span>` : ''}</div></div><span aria-hidden="true">›</span></button>`;
   }
 
+  function halaqahForm(h) {
+    const v = (k) => esc(h?.[k] ?? '');
+    return `<form data-form="halaqah"><input type="hidden" name="id" value="${h?.id || ''}">
+      <label class="f" style="margin-top:0"><span>Nama kelas</span><input name="name" required maxlength="80" value="${v('name')}"></label>
+      <label class="f"><span>Kategori kelas</span><select name="category">${Object.entries(CAT).map(([k, c]) => `<option value="${k}"${(h?.category || 'mengaji') === k ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
+      <div class="two"><label class="f"><span>Yuran bulanan (RM)</span><input name="monthly_fee" type="number" inputmode="decimal" min="0" step="0.01" value="${v('monthly_fee')}"></label>
+      <label class="f"><span>Yuran pendaftaran (RM)</span><input name="registration_fee" type="number" inputmode="decimal" min="0" step="0.01" value="${v('registration_fee')}"></label></div>
+      <div class="two"><label class="f"><span>Bayaran guru sejam (RM)</span><input name="hourly_rate" type="number" inputmode="decimal" min="0" step="0.01" required value="${h ? v('hourly_rate') : '18'}"></label>
+      <label class="f"><span>Jam setiap sesi</span><input name="session_hours" type="number" inputmode="decimal" min="0.25" step="0.25" required value="${h ? Number(h.session_hours ?? 1) : '1'}"></label></div>
+      <label class="f"><span>Lokasi</span><input name="location" placeholder="Cth: Cawangan Kota Bharu" value="${v('location')}"></label>
+      <div class="two"><label class="f"><span>Ustaz / ustazah</span><input name="teacher_name" value="${v('teacher_name')}"></label>
+      <label class="f"><span>Jadual</span><input name="schedule" placeholder="Cth: Selasa, Rabu & Khamis, 8.15-9.15 malam" value="${v('schedule')}"></label></div>
+      <button class="btn block" type="submit" style="margin-top:12px">${h ? 'Simpan perubahan' : 'Tambah kelas'}</button>
+      ${h ? `<div class="actions"><button class="btn danger" type="button" data-act="halDel" data-id="${h.id}">Padam kelas</button></div>` : ''}</form>`;
+  }
+
+  /* ---------- Tuntutan guru (bayaran mengikut jam) ---------- */
+  const claimHal = (id) => byId(S.d.halaqah, id);
+  const jam = (n) => `${Number(n).toLocaleString('ms-MY', { maximumFractionDigits: 2 })} jam`;
+  function claimRows(list, actions) {
+    return list.map((c) => `<div class="row"><div class="grow"><div class="t">${esc(c.class_name)}</div>
+      <div class="s">${esc(fmtDate(c.work_date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${jam(c.hours)} × ${rm(c.rate)}${c.note ? ' · ' + esc(c.note) : ''}</div></div>
+      <div style="text-align:right"><div class="t num">${rm(c.amount)}</div>${c.status === 'dibayar' ? '<span class="badge ok">Dibayar</span>' : '<span class="badge warn">Belum</span>'}</div>
+      ${actions && c.status !== 'dibayar' ? `<button class="icon-btn" data-act="claimDel" data-id="${c.id}" aria-label="Padam tuntutan">${icon('close')}</button>` : ''}</div>`).join('');
+  }
+  function claimForm() {
+    const d = S.claimDraft || {};
+    const teachers = S.d.teachers.filter((t) => t.is_active !== false);
+    const h = claimHal(d.halaqah_id);
+    return `<form data-form="claim" id="claimForm">
+      <div class="two"><label class="f" style="margin-top:0"><span>Guru</span><select name="teacher_id" required><option value="">Pilih guru</option>${teachers.map((t) => `<option value="${t.id}"${d.teacher_id === t.id ? ' selected' : ''}>${esc(t.full_name)}</option>`).join('')}</select></label>
+      <label class="f" style="margin-top:0"><span>Tarikh mengajar</span><input name="work_date" type="date" required max="${today()}" value="${esc(d.work_date || today())}"></label></div>
+      <label class="f"><span>Kelas</span><select name="halaqah_id" id="claimHal" required><option value="">Pilih kelas</option>${Object.keys(CAT).map((cat) => {
+        const hs = S.d.halaqah.filter((x) => (x.category || 'tahfiz') === cat);
+        return hs.length ? `<optgroup label="${esc(CAT_SHORT[cat])}">${hs.map((x) => `<option value="${x.id}"${d.halaqah_id === x.id ? ' selected' : ''}>${esc(x.name)} (${rm(x.hourly_rate ?? 18)}/jam)</option>`).join('')}</optgroup>` : '';
+      }).join('')}</select></label>
+      <div class="two"><label class="f"><span>Jumlah jam</span><input name="hours" id="claimHours" type="number" inputmode="decimal" min="0.25" max="24" step="0.25" required value="${esc(d.hours ?? (h ? Number(h.session_hours ?? 1) : ''))}"></label>
+      <label class="f"><span>Kadar sejam (RM)</span><input name="rate" id="claimRate" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(d.rate ?? (h ? h.hourly_rate ?? 18 : ''))}"></label></div>
+      <label class="f"><span>Catatan (pilihan)</span><input name="note" maxlength="120" placeholder="Cth: ganti Ustaz Zamri"></label>
+      <div class="claim-total">Jumlah tuntutan <b id="claimTotal">${rm(claimCalc(d))}</b></div>
+      <button class="btn block" type="submit">Simpan tuntutan</button></form>`;
+  }
+  const claimCalc = (d) => Math.round(Number(d.hours || 0) * Number(d.rate || 0) * 100) / 100;
+  function claimView() {
+    const m = S.claimMonth || (S.claimMonth = monthStart());
+    const list = S.d.claims;
+    const tot = sum(list, (c) => c.amount), totH = sum(list, (c) => c.hours);
+    const unpaid = sum(list.filter((c) => c.status !== 'dibayar'), (c) => c.amount);
+    const rates = {};
+    S.d.halaqah.forEach((h) => { const r = Number(h.hourly_rate ?? 18); (rates[r] ||= []).push(h); });
+    const rateHtml = Object.entries(rates).sort((a, b) => a[0] - b[0]).map(([r, hs]) => {
+      const cats = [...new Set(hs.map((h) => h.category))];
+      const label = hs.length <= 2 && cats.includes('individu') ? hs.map((h) => h.name).join(', ')
+        : cats.map((c) => ({ mengaji: 'Kelas malam (Iqra & Quran)', tahfiz: 'Tahfiz', individu: 'Individu' }[c] || c)).join(' dan ');
+      return `<div class="rate-chip"><b>${rm(r)}</b><span>sejam</span><small>${esc(label)}</small></div>`;
+    }).join('');
+    const per = S.d.teachers.map((t) => {
+      const cs = list.filter((c) => c.teacher_id === t.id);
+      if (!cs.length) return '';
+      const owe = cs.filter((c) => c.status !== 'dibayar');
+      return `<div class="row"><button class="grow plain" data-act="claimTeacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}</div>
+          <div class="s">${cs.length} sesi · ${jam(sum(cs, (c) => c.hours))}${owe.length ? ` · belum dibayar ${rm(sum(owe, (c) => c.amount))}` : ''}</div></button>
+        <div style="text-align:right"><div class="t num">${rm(sum(cs, (c) => c.amount))}</div>${owe.length ? '<span class="badge warn">Belum</span>' : '<span class="badge ok">Selesai</span>'}</div></div>`;
+    }).join('');
+    return `<div class="page-head"><h1>Tuntutan guru</h1><p class="sub">Bayaran mengikut jam mengajar</p></div>
+      <div class="month-nav"><button class="icon-btn" data-act="claimMonth" data-n="-1" aria-label="Bulan sebelum">‹</button>
+        <strong>${esc(fmtMonth(m))}</strong>
+        <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
+      <div class="counts claim-counts"><div><b class="num">${jam(totH)}</b><span>Jumlah jam</span></div><div><b class="num">${rm(tot)}</b><span>Jumlah tuntutan</span></div><div><b class="num" style="color:var(--red)">${rm(unpaid)}</b><span>Belum dibayar</span></div></div>
+      <h2 class="sec-title">Kadar bayaran</h2>
+      <div class="rate-row">${rateHtml}</div>
+      <p class="hint" style="margin:6px 16px 0">Kadar diubah di Pengurusan → Kelas. Tuntutan lama kekal dengan kadar semasa ia direkod.</p>
+      <h2 class="sec-title">Rekod tuntutan</h2>
+      <div class="panel pad">${S.d.teachers.length ? claimForm() : '<p class="hint">Tambah guru dahulu di halaman Guru.</p>'}</div>
+      <h2 class="sec-title">Ringkasan ${esc(fmtMonth(m))}</h2>
+      <div class="panel">${per || empty('Belum ada tuntutan', 'Rekod sesi mengajar di atas.')}</div>`;
+  }
+  function claimTeacherSheet(id) {
+    const t = byId(S.d.teachers, id);
+    if (!t) return;
+    const cs = S.d.claims.filter((c) => c.teacher_id === id);
+    const owe = cs.filter((c) => c.status !== 'dibayar');
+    openSheet(t.full_name, `<p class="s" style="margin:0 0 8px">${esc(fmtMonth(S.claimMonth))} · ${cs.length} sesi · ${jam(sum(cs, (c) => c.hours))}</p>
+      <div class="claim-total big">Jumlah <b>${rm(sum(cs, (c) => c.amount))}</b>${owe.length && owe.length < cs.length ? `<small>Belum dibayar ${rm(sum(owe, (c) => c.amount))}</small>` : ''}</div>
+      <div class="panel" style="margin:12px 0">${claimRows(cs, true) || '<p class="hint" style="padding:12px 0">Tiada tuntutan.</p>'}</div>
+      <div class="actions">${owe.length ? `<button class="btn" data-act="claimPay" data-id="${id}">Tanda dibayar (${rm(sum(owe, (c) => c.amount))})</button>` : ''}
+        ${cs.length ? `<a class="btn wa" target="_blank" rel="noopener" href="${claimSlipLink(t, cs)}">${WA_ICON}Hantar slip WhatsApp</a>` : ''}</div>`, { type: 'claimTeacher', id });
+  }
+  function claimSlipLink(t, cs) {
+    const by = {};
+    cs.slice().sort((a, b) => a.work_date.localeCompare(b.work_date)).forEach((c) => { (by[c.class_name + '|' + c.rate] ||= []).push(c); });
+    const lines = Object.values(by).map((g) => `• ${g[0].class_name}: ${g.length} sesi, ${jam(sum(g, (c) => c.hours))} × ${rm(g[0].rate)} = ${rm(sum(g, (c) => c.amount))}`);
+    const txt = `Assalamualaikum ${t.full_name}.\n\nSlip tuntutan mengajar ${fmtMonth(S.claimMonth)}, Al Firdaus Learning Centre:\n${lines.join('\n')}\n\nJumlah: ${jam(sum(cs, (c) => c.hours))}, ${rm(sum(cs, (c) => c.amount))}\nStatus: ${cs.every((c) => c.status === 'dibayar') ? 'Telah dibayar' : 'Dalam proses'}\n\nJazakallahu khairan.`;
+    const ph = String(t.phone || '').replace(/\D/g, '').replace(/^0/, '60');
+    return `https://wa.me/${ph}?text=${encodeURIComponent(txt)}`;
+  }
+
   function guruView() {
     const day = S.guruDate || (S.guruDate = klDay());
     const todayKL = klDay();
@@ -1414,6 +1511,18 @@
     recTab(el) { S.rekod = el.dataset.r; render(); },
     recCat(el) { setRecCat(el.dataset.c); },
     nav(el) { S.tab = el.dataset.tab; if (el.dataset.r) S.rekod = el.dataset.r; S.navOpen = false; render(); window.scrollTo(0, 0); },
+    halEdit(el) { const h = claimHal(el.dataset.id); if (h) openSheet(h.name, halaqahForm(h), { type: 'halaqah', id: h.id }); },
+    async claimMonth(el) { S.claimMonth = shiftMonth(S.claimMonth || monthStart(), Number(el.dataset.n)); await refresh('claims'); render(); },
+    claimTeacher(el) { claimTeacherSheet(el.dataset.id); },
+    async claimDel(el) {
+      if (!confirm('Padam tuntutan ini?')) return;
+      if (await run(() => q(sb.from('teacher_claims').delete().eq('id', el.dataset.id)), 'Tuntutan dipadam')) { await refresh('claims'); render(); if (S.sheet?.type === 'claimTeacher') claimTeacherSheet(S.sheet.id); }
+    },
+    async claimPay(el) {
+      const ids = S.d.claims.filter((c) => c.teacher_id === el.dataset.id && c.status !== 'dibayar').map((c) => c.id);
+      if (!ids.length || !confirm(`Tandakan ${ids.length} tuntutan sebagai dibayar?`)) return;
+      if (await run(() => q(sb.from('teacher_claims').update({ status: 'dibayar', paid_on: today() }).in('id', ids)), 'Ditandakan dibayar')) { await refresh('claims'); render(); claimTeacherSheet(el.dataset.id); }
+    },
     dashK(el) { S.dashK = el.dataset.k; render(); },
     dashC(el) { S.dashC = el.dataset.k; render(); },
     navOpen() { S.navOpen = true; $('.sshell')?.classList.add('nav-open'); },
@@ -1425,7 +1534,7 @@
       stopKiosk(); S.kiosk = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -1515,7 +1624,7 @@
     },
     async halDel(el) {
       if (!confirm('Padam kelas ini? Pelajar di dalamnya akan menjadi “tiada kelas”.')) return;
-      if (await run(() => q(sb.from('halaqah').delete().eq('id', el.dataset.id)), 'Kelas dipadam')) { await refresh('halaqah', 'students'); keepOpen(render); }
+      if (await run(() => q(sb.from('halaqah').delete().eq('id', el.dataset.id)), 'Kelas dipadam')) { if (S.sheet?.type === 'halaqah') closeSheet(); await refresh('halaqah', 'students'); keepOpen(render); }
     }
   };
 
@@ -1667,7 +1776,27 @@
     },
     async halaqah(f) {
       const fd = new FormData(f);
-      if (await run(() => q(sb.from('halaqah').insert({ name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')), monthly_fee: nul(val(fd, 'monthly_fee')), registration_fee: nul(val(fd, 'registration_fee')), location: nul(val(fd, 'location')) })), 'Kelas ditambah')) { await refresh('halaqah'); keepOpen(render); }
+      const id = val(fd, 'id');
+      const row = { name: val(fd, 'name'), category: val(fd, 'category') || 'tahfiz', teacher_name: nul(val(fd, 'teacher_name')), schedule: nul(val(fd, 'schedule')), monthly_fee: nul(val(fd, 'monthly_fee')), registration_fee: nul(val(fd, 'registration_fee')), location: nul(val(fd, 'location')),
+        hourly_rate: Number(val(fd, 'hourly_rate') || 18), session_hours: Number(val(fd, 'session_hours') || 1) };
+      if (!row.name) { toast('Isi nama kelas.', true); return; }
+      const ok = await run(() => q(id ? sb.from('halaqah').update(row).eq('id', id) : sb.from('halaqah').insert(row)), id ? 'Kelas dikemas kini' : 'Kelas ditambah');
+      if (ok) { await refresh('halaqah'); if (id) closeSheet(); keepOpen(render); }
+    },
+    async claim(f) {
+      const fd = new FormData(f);
+      const h = claimHal(val(fd, 'halaqah_id'));
+      const row = { teacher_id: val(fd, 'teacher_id'), halaqah_id: h?.id || null, class_name: h?.name || '', work_date: val(fd, 'work_date'),
+        hours: Number(val(fd, 'hours')), rate: Number(val(fd, 'rate')), note: nul(val(fd, 'note')) };
+      if (!row.teacher_id || !h || !row.work_date) { toast('Pilih guru, tarikh dan kelas.', true); return; }
+      if (!(row.hours > 0) || !(row.rate >= 0)) { toast('Isi jumlah jam dan kadar.', true); return; }
+      if (S.d.claims.some((c) => c.teacher_id === row.teacher_id && c.halaqah_id === row.halaqah_id && c.work_date === row.work_date)
+        && !confirm('Tuntutan untuk guru, kelas dan tarikh ini sudah ada. Simpan juga?')) return;
+      if (await run(() => q(sb.from('teacher_claims').insert(row)), `Tuntutan ${rm(claimCalc(row))} disimpan`)) {
+        S.claimDraft = { teacher_id: row.teacher_id, work_date: row.work_date };
+        if (row.work_date.slice(0, 7) + '-01' !== S.claimMonth) S.claimMonth = row.work_date.slice(0, 7) + '-01';
+        await refresh('claims'); render();
+      }
     },
     async teacher(f) {
       const fd = new FormData(f);
@@ -1703,6 +1832,7 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
+    if (e.target.id === 'claimHours' || e.target.id === 'claimRate') $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
   });
   document.addEventListener('change', async (e) => {
     if (e.target.id === 'attDate') {
@@ -1710,6 +1840,15 @@
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
     }
     if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; render(); }
+    if (e.target.id === 'claimHal') {
+      const f = e.target.form, h = claimHal(e.target.value);
+      if (h) {
+        $('#claimHours').value = Number(h.session_hours ?? 1); $('#claimRate').value = Number(h.hourly_rate ?? 18);
+        const t = h.category === 'individu' && S.d.teachers.find((x) => h.name.toLowerCase().includes(x.full_name.toLowerCase().replace(/^(ustazah|ustaz)\s+/, '')));
+        if (t) f.teacher_id.value = t.id;
+      }
+      $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
+    }
     if (e.target.id === 'hafKindM') syncHafForm();
     if (['regBase', 'regDisc', 'regWaive'].includes(e.target.id)) {
       const f = e.target.form; $('#regTotal').textContent = rm(regFeeTotal(f));
@@ -1744,7 +1883,7 @@
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians');
-      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday');
+      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims');
       if (role === 'ustaz') keys.push('teachers');
       await loadKeys(keys);
       buildJI();
