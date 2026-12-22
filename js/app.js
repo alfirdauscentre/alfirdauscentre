@@ -83,7 +83,18 @@
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
-    close: '<path d="M6 6l12 12M18 6L6 18"/>'
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    check: '<rect x="3.5" y="4" width="17" height="16.5" rx="2"/><path d="M8 12.5l2.7 2.7L16 10"/>',
+    school: '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.3V16c0 1.3 2.2 3 5 3s5-1.7 5-3v-4.7"/>',
+    teacher: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.8 3.4-6 7-6s6.4 2.2 7 6"/><path d="M12 14.5v6"/>',
+    family: '<circle cx="8" cy="7" r="2.8"/><circle cx="16.5" cy="9" r="2.2"/><path d="M3 20c0-3.4 2.2-6 5-6s5 2.6 5 6"/><path d="M13.5 20c.2-2.8 1.4-4.6 3-4.6s3 1.8 3.2 4.6"/>',
+    bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+    user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>'
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -356,6 +367,19 @@
   /* ---------- Kerangka selepas log masuk ---------- */
   const ADMIN_TABS = [['home', 'Ringkasan', 'home'], ['students', 'Pelajar', 'users'], ['rekod', 'Rekod', 'book'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
   const USTAZ_TABS = [['home', 'Ringkasan', 'home'], ['students', 'Pelajar', 'users'], ['rekod', 'Rekod', 'book'], ['more', 'Lagi', 'more']];
+  // Menu sisi terperinci (portal pusat). Kunci 'rekod:hadir' = tab rekod dengan sub-paparan.
+  const ADMIN_NAV = [
+    ['Utama', [['home', 'Ringkasan', 'grid']]],
+    ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book'], ['fees', 'Yuran', 'coin']]],
+    ['Pengurusan', [['kelas', 'Kelas', 'school'], ['guru', 'Guru', 'teacher'], ['ibubapa', 'Ibu bapa', 'family'], ['ann', 'Pengumuman', 'bell']]],
+    ['Tetapan', [['users', 'Pengguna & peranan', 'shield'], ['akaun', 'Akaun saya', 'user']]]
+  ];
+  const USTAZ_NAV = [
+    ['Utama', [['home', 'Ringkasan', 'grid']]],
+    ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book']]],
+    ['Tetapan', [['akaun', 'Akaun saya', 'user']]]
+  ];
+  const navKey = () => (S.tab === 'rekod' ? `rekod:${S.rekod}` : S.tab);
   const PARENT_TABS = [['home', 'Anak', 'home'], ['hafazan', 'Bacaan', 'book'], ['hadir', 'Kehadiran', 'cal'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
 
   function render() {
@@ -385,8 +409,11 @@
     const admin = isAdmin();
     const staff = isStaff();
     const tabs = admin ? ADMIN_TABS : staff ? USTAZ_TABS : PARENT_TABS;
-    if (!tabs.some((t) => t[0] === S.tab) && !(admin && S.tab === 'guru')) S.tab = 'home';
+    const views = admin ? ADMIN_VIEWS : staff ? USTAZ_VIEWS : PARENT_VIEWS;
+    if (!views[S.tab]) S.tab = 'home';
+    document.body.classList.toggle('dark', staff);
     const y = window.scrollY;
+    if (staff) { renderStaffShell(admin, tabs, views); window.scrollTo(0, y); return; }
     app.innerHTML = `<div class="shell">
       <div class="side">
         <header class="top">
@@ -402,6 +429,60 @@
     </div>`;
     syncHafForm();
     window.scrollTo(0, y);
+  }
+
+  /* Kerangka portal pusat: menu sisi berkumpulan (desktop), laci menu (telefon), bar atas dengan carian */
+  function renderStaffShell(admin, tabs, views) {
+    const nav = admin ? ADMIN_NAV : USTAZ_NAV;
+    const cur = navKey();
+    const aktif = S.d.students.filter((s) => s.status === 'aktif');
+    const ids = new Set(aktif.map((s) => s.id));
+    const todayAtt = S.d.attendance.filter((a) => a.attended_on === today() && ids.has(a.student_id));
+    const hadir = todayAtt.filter((a) => a.status === 'hadir' || a.status === 'lewat').length;
+    const unpaid = admin ? S.d.fees.filter((f) => f.period === monthStart() && f.status !== 'dibayar').length : 0;
+    const guru = (S.d.teachers || []).filter((x) => x.is_active !== false);
+    const guruIn = guru.filter((g) => (S.d.tattToday || []).some((a) => a.teacher_id === g.id)).length;
+    const p = S.profile || {};
+    const navHtml = nav.map(([group, items]) => `<div class="sn-g">${esc(group)}</div>${items.map(([k, label, ic]) => {
+      const [tab, r] = k.split(':');
+      const badge = k === 'fees' && unpaid ? `<span class="sn-badge">${unpaid}</span>` : '';
+      return `<button class="sn-i" data-act="nav" data-tab="${tab}"${r ? ` data-r="${r}"` : ''}${cur === k || (S.tab === k) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(label)}</span>${badge}</button>`;
+    }).join('')}`).join('');
+    app.innerHTML = `<div class="sshell${S.navOpen ? ' nav-open' : ''}">
+      <aside class="snav" aria-label="Menu utama">
+        <div class="sn-brand"><img src="icons/logo.svg" width="40" height="40" alt=""><div><strong>Al Firdaus</strong><span>Learning Centre</span></div>
+          <button class="icon-btn sn-close" data-act="navClose" aria-label="Tutup menu">${icon('close')}</button></div>
+        <nav class="sn-list">${navHtml}</nav>
+        <div class="sn-user"><span class="av">${esc((p.full_name || '?').trim()[0] || '?').toUpperCase()}</span>
+          <div class="grow"><b>${esc(p.full_name || 'Pengguna')}</b><small>${admin ? 'Pentadbir' : 'Ustaz / ustazah'}</small></div>
+          <button class="icon-btn" data-act="logout" aria-label="Log keluar" title="Log keluar">${icon('logout')}</button></div>
+      </aside>
+      <div class="sn-scrim" data-act="navClose"></div>
+      <div class="smain">
+        <header class="top stop">
+          <button class="icon-btn" data-act="navOpen" aria-label="Buka menu">${icon('menu')}</button>
+          <img src="icons/logo.svg" width="34" height="34" alt="">
+          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : 'Ustaz / ustazah'}</span></div>
+          <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
+        </header>
+        <div class="stbar">
+          <label class="tb-search">${icon('search')}<input id="gsearch" type="search" placeholder="Cari nama pelajar, tekan Enter" value="${esc(S.search)}" autocomplete="off" aria-label="Cari pelajar"></label>
+          <span class="tb-chip">${icon('check')}<b class="num">${todayAtt.length ? hadir : '-'}</b>/${aktif.length} hadir</span>
+          ${admin ? `<button class="tb-chip" data-act="tab" data-tab="fees">${icon('coin')}<b class="num">${unpaid}</b> belum bayar</button>` : ''}
+          ${admin && guru.length ? `<button class="tb-chip" data-act="tab" data-tab="guru">${icon('teacher')}<b class="num">${guruIn}/${guru.length}</b> guru</button>` : ''}
+          <span class="tb-sp"></span>
+          <button class="tb-icon" data-act="reload" aria-label="Muat semula data" title="Muat semula">${icon('refresh')}</button>
+          ${admin ? `<button class="tb-icon" data-act="tab" data-tab="ann" aria-label="Pengumuman" title="Pengumuman">${icon('bell')}</button>` : ''}
+          ${admin ? `<button class="tb-cta" data-act="newStudent">${icon('plus')}Pelajar baharu</button>`
+            : `<button class="tb-cta" data-act="nav" data-tab="rekod" data-r="hafazan">${icon('plus')}Rekod bacaan</button>`}
+        </div>
+        <main id="view" class="${S.tab === 'home' ? 'wide' : ''}" tabindex="-1">${views[S.tab]()}</main>
+      </div>
+      <nav class="tabs" aria-label="Menu ringkas">
+        ${tabs.map(([k, label, ic]) => `<button class="tab" data-act="tab" data-tab="${k}" ${S.tab === k || (k === 'more' && !tabs.some((t) => t[0] === S.tab)) ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`).join('')}
+      </nav>
+    </div>`;
+    syncHafForm();
   }
 
   /* Borang rekod bacaan: tunjuk medan ikut kategori dan jenis; medan tersembunyi dimatikan
@@ -431,118 +512,168 @@
   /* ---------- Paparan: pihak pusat ---------- */
   const ADMIN_VIEWS = {
     home() {
+      const admin = isAdmin();
       const aktif = S.d.students.filter((s) => s.status === 'aktif');
       const aktifIds = new Set(aktif.map((s) => s.id));
       const t = today();
+      const present = (a) => a.status === 'hadir' || a.status === 'lewat';
       const todayAtt = S.d.attendance.filter((a) => a.attended_on === t && aktifIds.has(a.student_id));
-      const hadir = todayAtt.filter((a) => a.status === 'hadir' || a.status === 'lewat').length;
+      const hadirN = todayAtt.filter(present).length;
+      const absentN = todayAtt.filter((a) => a.status === 'tidak_hadir' || a.status === 'sakit').length;
+      const readsToday = S.d.hafazan.filter((h) => h.recorded_on === t);
       const m = monthStart();
       const feeM = S.d.fees.filter((f) => f.period === m);
-      const unpaid = feeM.filter((f) => f.status !== 'dibayar');
-      const juzTotal = sum(aktif, (s) => juzDone(s.id));
+      const paidM = feeM.filter((f) => f.status === 'dibayar');
+      const unpaidM = feeM.filter((f) => f.status !== 'dibayar');
+      const target = sum(feeM, (f) => f.amount); const got = sum(paidM, (f) => f.amount);
+      const pct = target ? Math.round((100 * got) / target) : 0;
+      const notGen = aktif.filter((s) => !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
+      const owe = {};
+      S.d.fees.filter((f) => f.status !== 'dibayar' && f.period <= m).forEach((f) => { (owe[f.student_id] ||= { n: 0, amt: 0 }); owe[f.student_id].n++; owe[f.student_id].amt += Number(f.amount || 0); });
+      const oweList = Object.entries(owe).sort((a, b) => b[1].amt - a[1].amt);
+      const oweTotal = sum(oweList, ([, o]) => o.amt);
+      const months = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5));
+      const trend = months.map((mm) => { const fs = S.d.fees.filter((f) => f.period === mm); return { mm, target: sum(fs, (f) => f.amount), got: sum(fs.filter((f) => f.status === 'dibayar'), (f) => f.amount) }; });
+      const peak = Math.max(1, ...trend.map((x) => x.target));
+      const paidOn = (d) => sum(S.d.fees.filter((f) => f.status === 'dibayar' && f.paid_on === d), (f) => f.amount);
+      const cntOn = (d) => S.d.fees.filter((f) => f.status === 'dibayar' && f.paid_on === d).length;
+      const days7 = Array.from({ length: 7 }, (_, i) => addDays(i - 6));
+      const daily = days7.map((d) => ({ d, got: paidOn(d), n: cntOn(d) }));
+      const dpeak = Math.max(1, ...daily.map((x) => x.got));
+      const kMode = S.dashK || 'today';
+      const kVal = kMode === 'today' ? daily[6].got : kMode === 'yday' ? daily[5].got : sum(daily, (x) => x.got);
+      const kCnt = kMode === 'today' ? daily[6].n : kMode === 'yday' ? daily[5].n : sum(daily, (x) => x.n);
+      const cMode = S.dashC || 'day';
+      const dayShort = (d) => parseDate(d).toLocaleDateString('ms-MY', { weekday: 'short' }).slice(0, 3);
+      const kfmt = (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)));
+      const prevGot = trend[4].got;
+      const mon = (mm) => parseDate(mm).toLocaleDateString('ms-MY', { month: 'short' });
+      const guru = (S.d.teachers || []).filter((x) => x.is_active !== false);
+      const tToday = S.d.tattToday || [];
+      const guruHadir = guru.filter((g) => tToday.some((a) => a.teacher_id === g.id)).length;
+      const noClass = aktif.filter((s) => !classIds(s).length);
+      const since30 = addDays(-30);
+      const absent3 = aktif.filter((s) => S.d.attendance.filter((a) => a.student_id === s.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length >= 3);
+      const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()));
+      const greet = hour < 12 ? 'Selamat pagi' : hour < 15 ? 'Selamat tengah hari' : hour < 19 ? 'Selamat petang' : 'Selamat malam';
+      const who = firstName(S.profile?.full_name) || (admin ? 'Pentadbir' : 'Ustaz');
       const hj = hijri();
+      const dot = (c) => `<i class="dot dot-${c}"></i>`;
 
-      const admin = isAdmin();
-      const present = (a) => a.status === 'hadir' || a.status === 'lewat';
-
-      // ---- Pelajar mengikut kelas (kategori -> halaqah), dengan kehadiran hari ini
-      const halRow = (name, ids, sub) => {
-        const h = todayAtt.filter((a) => ids.includes(a.student_id) && present(a)).length;
-        const rec = todayAtt.filter((a) => ids.includes(a.student_id)).length;
-        return `<div class="row"><div class="grow"><div class="t">${esc(name)}</div>
-          <div class="s">${sub ? esc(sub) + ', ' : ''}${rec ? `${h} hadir hari ini` : 'kehadiran belum direkod'}</div>
-          <div class="bar" aria-hidden="true"><i style="width:${ids.length ? Math.round((100 * h) / ids.length) : 0}%"></i></div></div>
-          <div class="right"><div class="big-n">${ids.length}</div><div class="s">pelajar</div></div></div>`;
-      };
-      const kelas = Object.keys(CAT).map((cat) => {
-        const hals = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat);
-        const ids = aktif.filter((s) => hals.some((h) => inClass(s, h.id))).map((s) => s.id);
-        return { cat, hals, ids };
-      });
-      const noHal = aktif.filter((s) => !classIds(s).length).map((s) => s.id);
-      const kelasHtml = kelas.map(({ cat, hals, ids }) => `
-        <div class="cat-head"><div><div class="t">${CAT[cat]}</div><div class="s">${hals.length} kelas</div></div><div class="big-n">${ids.length}</div></div>
-        <div class="panel">${hals.length ? hals.map((h) => halRow(h.name, aktif.filter((s) => inClass(s, h.id)).map((s) => s.id), h.schedule)).join('')
-          : `<p class="hint" style="padding:12px 0">Belum ada kelas. Tambah di Lagi → Kelas.</p>`}</div>`).join('')
-        + (noHal.length ? `<div class="panel">${halRow('Belum ada kelas', noHal, '')}</div>` : '');
-
-      // ---- Yuran (pentadbir sahaja)
-      let feeHtml = '';
-      if (admin) {
-        const paidM = feeM.filter((f) => f.status === 'dibayar');
-        const target = sum(feeM, (f) => f.amount);
-        const got = sum(paidM, (f) => f.amount);
-        const pct = target ? Math.round((100 * got) / target) : 0;
-        const notGen = aktif.filter((s) => !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
-        const months = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5));
-        const trend = months.map((mm) => {
-          const fs = S.d.fees.filter((f) => f.period === mm);
-          return { mm, target: sum(fs, (f) => f.amount), got: sum(fs.filter((f) => f.status === 'dibayar'), (f) => f.amount) };
-        });
-        const peak = Math.max(1, ...trend.map((x) => x.target));
-        const recent = S.d.fees.filter((f) => f.status === 'dibayar' && f.paid_on)
-          .sort((a, b) => b.paid_on.localeCompare(a.paid_on)).slice(0, 5);
-        const owe = {};
-        S.d.fees.filter((f) => f.status !== 'dibayar' && f.period <= m).forEach((f) => {
-          (owe[f.student_id] ||= { n: 0, amt: 0 }); owe[f.student_id].n++; owe[f.student_id].amt += Number(f.amount || 0);
-        });
-        const oweList = Object.entries(owe).sort((a, b) => b[1].amt - a[1].amt);
-        const oweTotal = sum(oweList, ([, o]) => o.amt);
-        const mon = (mm) => parseDate(mm).toLocaleDateString('ms-MY', { month: 'short' });
-
-        feeHtml = `<h2 class="sec-title">Kutipan yuran ${esc(fmtMonth(m))}</h2>
-          <div class="panel pad">
-            <div class="fee-top"><div><div class="s">Dikutip</div><div class="fee-big">${rm(got)}</div></div>
-              <div class="right"><div class="s">daripada</div><div class="t">${rm(target)}</div></div></div>
-            <div class="bar fee-bar" role="img" aria-label="${pct} peratus dikutip"><i style="width:${pct}%"></i></div>
-            <div class="fee-meta"><span><b>${pct}%</b> dikutip</span><span>${paidM.length} dibayar</span><span>${feeM.length - paidM.length} belum</span></div>
-            ${notGen ? `<p class="s" style="margin-top:10px">${notGen} pelajar aktif belum ada yuran bulan ini.</p>` : ''}
-            <button class="btn ghost block" style="margin-top:14px" data-act="tab" data-tab="fees">${notGen ? 'Jana dan urus yuran' : 'Urus yuran'}</button>
-          </div>
-          <h2 class="sec-title">Trend kutipan 6 bulan</h2>
-          <div class="panel pad"><div class="trend" role="img" aria-label="Kutipan yuran enam bulan terakhir">
-            ${trend.map((x) => `<div class="tcol${x.mm === m ? ' now' : ''}" title="${esc(fmtMonth(x.mm))}: ${rm(x.got)} daripada ${rm(x.target)}">
-              <div class="tbar"><i class="tgt" style="height:${Math.round((100 * x.target) / peak)}%"></i><i class="got" style="height:${Math.round((100 * x.got) / peak)}%"></i></div>
-              <div class="tlbl">${esc(mon(x.mm))}</div><div class="tval">${x.target ? Math.round((100 * x.got) / x.target) + '%' : '-'}</div></div>`).join('')}
-          </div><div class="legend" style="margin-top:12px"><span class="l-selesai">Dikutip</span><span>Jumlah yuran</span></div></div>
-          <h2 class="sec-title">Bayaran terkini</h2>
-          <div class="panel">${recent.length ? recent.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-            <div class="s">${esc(feeLabel(f))}, dibayar ${fmtDate(f.paid_on)}</div></div><div class="right t num">${rm(f.amount)}</div></div>`).join('')
-            : '<p class="hint" style="padding:12px 0">Belum ada bayaran direkod.</p>'}</div>
-          <h2 class="sec-title">Tunggakan${oweList.length ? `: ${rm(oweTotal)}, ${oweList.length} pelajar` : ''}</h2>
-          <div class="panel">${oweList.length ? oweList.slice(0, 5).map(([sid, o]) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(sid))}</div>
-            <div class="s">${o.n} bulan belum dibayar</div></div><span class="badge ${o.n > 1 ? 'bad' : 'warn'}">${rm(o.amt)}</span></div>`).join('')
-            : '<p class="hint" style="padding:12px 0">Tiada tunggakan.</p>'}</div>`;
-      }
+      // ---- Jubin statistik
+      const tile = (n, label, ic, tone, frac) => `<div class="dt dt-${tone}"><div class="dt-ic">${icon(ic)}</div><div class="dt-n num">${n}</div><div class="dt-l">${esc(label)}</div>
+        <div class="dt-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((frac || 0) * 100)))}%"></i></div></div>`;
+      const tiles = [
+        tile(aktif.length, 'Pelajar aktif', 'users', 'blue', 1),
+        tile(todayAtt.length ? hadirN : '-', 'Hadir hari ini', 'cal', 'green', aktif.length ? hadirN / aktif.length : 0),
+        tile(absentN, 'Tidak hadir', 'close', 'red', todayAtt.length ? absentN / todayAtt.length : 0),
+        tile(readsToday.length, 'Bacaan hari ini', 'book', 'violet', aktif.length ? readsToday.length / aktif.length : 0),
+        admin && guru.length ? tile(`${guruHadir}/${guru.length}`, 'Guru hadir', 'users', 'gold', guruHadir / guru.length) : tile(S.d.halaqah.length, 'Kelas', 'home', 'gold', 1)
+      ].join('');
 
       // ---- Perlu perhatian
-      const since7 = addDays(-6); const since30 = addDays(-30);
-      const noRead = aktif.filter((s) => !S.d.hafazan.some((h) => h.student_id === s.id && h.recorded_on >= since7));
-      const absent = aktif.map((s) => ({ s, n: S.d.attendance.filter((a) => a.student_id === s.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length }))
-        .filter((x) => x.n >= 3).sort((a, b) => b.n - a.n);
-      const attn = [
-        ...absent.slice(0, 5).map((x) => `<button class="row" data-act="student" data-id="${x.s.id}"><div class="grow"><div class="t">${esc(x.s.full_name)}</div><div class="s">Tidak hadir ${x.n} kali dalam 30 hari</div></div><span class="badge bad">${x.n}</span></button>`),
-        ...noRead.slice(0, 5).map((s) => `<button class="row" data-act="student" data-id="${s.id}"><div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">Tiada rekod bacaan 7 hari</div></div><span class="badge warn">7 hari</span></button>`)
-      ];
+      const att = [];
+      if (aktif.length && !todayAtt.length) att.push(['cal', 'warn', 'Kehadiran hari ini belum direkod', 'Tekan untuk merekod', 'data-act="nav" data-tab="rekod" data-r="hadir"']);
+      if (admin && notGen) att.push(['coin', 'warn', `Yuran ${fmtMonth(m).split(' ')[0]} belum dijana`, `${notGen} pelajar aktif`, 'data-act="tab" data-tab="fees"']);
+      if (admin && oweList.filter(([, o]) => o.n > 1).length) att.push(['coin', 'bad', `${oweList.filter(([, o]) => o.n > 1).length} pelajar tertunggak lebih sebulan`, `Jumlah tunggakan ${rm(oweTotal)}`, 'data-act="tab" data-tab="fees"']);
+      if (absent3.length) att.push(['close', 'bad', `${absent3.length} pelajar tidak hadir 3 kali atau lebih`, absent3.slice(0, 2).map((s) => s.full_name).join(', ') + (absent3.length > 2 ? '…' : ''), `data-act="student" data-id="${absent3[0].id}"`]);
+      if (noClass.length) att.push(['users', 'info', `${noClass.length} pelajar belum ada kelas`, noClass.slice(0, 2).map((s) => s.full_name).join(', '), 'data-act="tab" data-tab="students"']);
+      if (admin && guru.length && guruHadir < guru.length) att.push(['users', 'info', `${guru.length - guruHadir} guru belum imbas masuk`, 'Kehadiran guru hari ini', 'data-act="tab" data-tab="guru"']);
+      const attHtml = att.length ? att.map(([ic, tone, a, b, act]) => `<button class="att-item at-${tone}" ${act}><span class="ai-ic">${icon(ic)}</span><span class="grow"><b>${esc(a)}</b><small>${esc(b)}</small></span></button>`).join('')
+        : '<div class="att-ok">Semua teratur. Tiada perkara yang perlu perhatian.</div>';
 
-      return `<div class="today"><div class="g">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
-          ${hj ? `<div class="h">${esc(hj)}</div>` : ''}</div>
-        <div class="panel"><dl class="ledger">
-          <div><dt>Pelajar aktif</dt><dd>${aktif.length}</dd></div>
-          <div><dt>Hadir hari ini</dt><dd>${todayAtt.length ? `${hadir}<small> / ${aktif.length}</small>` : '<small>Belum direkod</small>'}</dd></div>
-          ${admin ? `<div><dt>Kutipan bulan ini</dt><dd>${rm(sum(feeM.filter((f) => f.status === 'dibayar'), (f) => f.amount)).replace('RM ', '<small>RM</small> ')}</dd></div>
-          <div><dt>Belum dijelaskan</dt><dd>${unpaid.length}<small> ${rm(sum(unpaid, (f) => f.amount))}</small></dd></div>`
-          : `<div><dt>Juzuk selesai (semua)</dt><dd>${juzTotal}</dd></div><div><dt>Kelas</dt><dd>${S.d.halaqah.length}</dd></div>`}
-        </dl></div>
-        ${aktif.length && !todayAtt.length ? `<div class="panel pad"><div class="t">Kehadiran hari ini belum direkod</div><p class="s" style="margin:2px 0 12px">Rekod mengambil masa kurang seminit.</p><button class="btn block" data-act="goRekod">Rekod kehadiran</button></div>` : ''}
-        ${admin ? guruTodayCard() : ''}
-        <h2 class="sec-title">Pelajar mengikut kelas</h2>
-        ${aktif.length || S.d.halaqah.length ? kelasHtml : `<div class="panel">${empty('Belum ada pelajar', 'Tambah kelas dan pelajar untuk mula.')}</div>`}
-        ${feeHtml}
-        ${attn.length ? `<h2 class="sec-title">Perlu perhatian</h2><div class="panel">${attn.join('')}</div>` : ''}
-        <h2 class="sec-title">Bacaan terkini</h2>
-        <div class="panel">${S.d.hafazan.length ? S.d.hafazan.slice(0, 6).map((h) => hafRow(h, true)).join('') : empty('Belum ada rekod hafazan', 'Rekod sabaq, sabqi dan manzil di tab Rekod.')}</div>
-        <h2 class="sec-title">Pengumuman</h2>${annList(2)}`;
+      // ---- Kelas
+      const kelasHtml = Object.keys(CAT).map((cat) => {
+        const hs = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat);
+        if (!hs.length) return '';
+        const n = aktif.filter((s) => hs.some((h) => inClass(s, h.id))).length;
+        return `<div class="kc-head">${dot(cat)}<b>${esc(CAT_SHORT[cat])}</b><span>${n} pelajar · ${hs.length} kelas</span></div>
+          <div class="kc-grid">${hs.map((h) => {
+            const ids = aktif.filter((s) => inClass(s, h.id)).map((s) => s.id);
+            const rec = todayAtt.filter((a) => ids.includes(a.student_id));
+            const hd = rec.filter(present).length;
+            return `<button class="kc kc-${cat}" data-act="classAtt" data-id="${h.id}"><div class="kc-top"><b>${esc(h.name)}</b>${dot(rec.length ? 'live' : 'idle')}</div>
+              <div class="kc-sch">${esc(h.schedule || 'Tiada jadual')}</div>
+              <div class="kc-n"><span class="num">${ids.length}</span> pelajar</div>
+              <div class="kc-st">${rec.length ? `${hd} hadir hari ini` : 'Belum direkod hari ini'}</div>
+              <div class="kc-bar"><i style="width:${ids.length ? Math.round((100 * hd) / ids.length) : 0}%"></i></div></button>`;
+          }).join('')}</div>`;
+      }).join('');
+
+      // ---- Lajur kanan
+      const recent = S.d.hafazan.slice(0, 6);
+      const recentHtml = recent.length ? recent.map((h) => `<button class="rl" data-act="student" data-id="${h.student_id}"><span class="rl-ic k-${esc(h.kind)}">${icon('book')}</span>
+          <span class="grow"><b>${esc(stuName(h.student_id))}</b><small>${hafTitle(h)}${h.teacher_name ? ' · ' + esc(h.teacher_name) : ''}</small></span>${gradeBadge(h.grade)}</button>`).join('')
+        : '<p class="hint" style="padding:8px 2px">Belum ada rekod bacaan.</p>';
+      const oweHtml = oweList.length ? oweList.slice(0, 5).map(([sid, o]) => `<button class="rl" data-act="student" data-id="${sid}"><span class="rl-ic k-owe">${icon('coin')}</span>
+          <span class="grow"><b>${esc(stuName(sid))}</b><small>${o.n} bulan belum dibayar</small></span><span class="badge ${o.n > 1 ? 'bad' : 'warn'}">${rm(o.amt)}</span></button>`).join('')
+        : '<p class="hint" style="padding:8px 2px">Tiada tunggakan.</p>';
+      const guruHtml = guru.length ? guru.slice(0, 6).map((g) => {
+          const a = tToday.find((x) => x.teacher_id === g.id);
+          const late = a && isLate(a, g);
+          return `<div class="rl"><span class="av">${esc((g.full_name.replace(/^(Ustazah|Ustaz)\s+/i, '')[0] || '?').toUpperCase())}</span>
+            <span class="grow"><b>${esc(g.full_name)}</b><small>${a ? `Masuk ${klClock(a.clock_in)}` : 'Belum imbas'}</small></span>
+            <span class="badge ${a ? (late ? 'warn' : 'ok') : ''}">${a ? (late ? 'Lewat' : 'Hadir') : 'Belum'}</span></div>`;
+        }).join('') : '<p class="hint" style="padding:8px 2px">Belum ada guru berdaftar.</p>';
+
+      const spark = (() => {
+        const v = trend.map((x) => x.got); const mx = Math.max(1, ...v);
+        const pts = v.map((y, i) => `${(i * 100) / 5},${30 - (y / mx) * 26}`).join(' ');
+        return `<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+      })();
+
+      return `<div class="dash">
+        <div class="dcol dcol-l">
+          <section class="dcard greet">
+            <div class="greet-hi">${esc(greet)}, ${esc(who)} <span aria-hidden="true">👋</span></div>
+            <div class="clock num" id="dashClock">${esc(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()).replace(':', ' : '))}</div>
+            <div class="greet-d">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${hj ? `<br><span class="gold-t">${esc(hj)}</span>` : ''}</div>
+            <ul class="greet-l">
+              <li>${icon('users')}<span>${aktif.length} pelajar aktif dalam ${S.d.halaqah.length} kelas</span></li>
+              <li>${icon('cal')}<span>${todayAtt.length ? `${hadirN} hadir, ${absentN} tidak hadir hari ini` : 'Kehadiran hari ini belum direkod'}</span></li>
+              <li>${icon('book')}<span>${readsToday.length} rekod bacaan hari ini</span></li>
+              ${admin ? `<li>${icon('coin')}<span>Kutipan ${esc(fmtMonth(m).split(' ')[0])}: ${rm(got)} (${paidM.length} bayaran)</span></li>` : ''}
+            </ul>
+          </section>
+          <section class="dcard"><div class="dh">${icon('more')}<b>Perlu perhatian</b><span>${att.length} perkara</span></div>${attHtml}</section>
+        </div>
+
+        <div class="dcol dcol-m">
+          <div class="dtiles">${tiles}</div>
+          ${admin ? `<div class="money">
+            <section class="dcard mc mc-main"><div class="mc-h">${icon('coin')}<span>Kutipan</span>${spark}</div>
+              <div class="mc-tabs">${[['today', 'Hari ini'], ['yday', 'Semalam'], ['7d', '7 hari']].map(([k, l]) => `<button data-act="dashK" data-k="${k}" aria-pressed="${kMode === k}">${l}</button>`).join('')}</div>
+              <div class="mc-v"><small>RM</small>${esc(Number(kVal).toLocaleString('ms-MY', { maximumFractionDigits: 2 }))}</div>
+              <div class="mc-s">${kCnt} bayaran</div></section>
+            <section class="dcard mc"><div class="mc-h">${icon('cal')}<span>Bulan ini</span></div>
+              <div class="mc-v"><small>RM</small>${esc(Number(got).toLocaleString('ms-MY', { maximumFractionDigits: 0 }))}</div>
+              <div class="mc-s">${prevGot ? `${got >= prevGot ? '↑' : '↓'} ${Math.abs(Math.round(((got - prevGot) / prevGot) * 100))}% vs bulan lepas` : `${pct}% daripada sasaran`}</div><div class="dt-bar"><i style="width:${pct}%"></i></div></section>
+            <section class="dcard mc mc-red"><div class="mc-h">${icon('coin')}<span>Belum bayar</span></div>
+              <div class="mc-v"><small>RM</small>${esc(Number(sum(unpaidM, (f) => f.amount)).toLocaleString('ms-MY', { maximumFractionDigits: 0 }))}</div>
+              <div class="mc-s">${unpaidM.length} yuran bulan ini</div></section>
+          </div>` : ''}
+          <section class="dcard"><div class="dh">${icon('home')}<b>Status kelas</b><span>${aktif.length} pelajar</span></div>
+            ${kelasHtml || '<p class="hint">Belum ada kelas. Tambah di Pengurusan → Kelas.</p>'}</section>
+          ${admin ? `<section class="dcard dchart"><div class="dh">${icon('coin')}<b>${cMode === 'day' ? 'Kutipan 7 hari' : 'Kutipan 6 bulan'}</b>
+              <span class="mc-tabs sm">${[['day', '7 hari'], ['mon', '6 bulan']].map(([k, l]) => `<button data-act="dashC" data-k="${k}" aria-pressed="${cMode === k}">${l}</button>`).join('')}</span>
+              <span>${rm(cMode === 'day' ? sum(daily, (x) => x.got) : sum(trend, (x) => x.got))}</span></div>
+            <div class="dtrend${cMode === 'day' ? ' d7' : ''}">${cMode === 'day'
+              ? daily.map((x, i) => `<div class="dtc${i === 6 ? ' now' : ''}" title="${esc(fmtDate(x.d))}: ${rm(x.got)}"><div class="dtv num">${kfmt(x.got)}</div>
+                  <div class="dtb"><i class="v" style="height:${Math.max(3, Math.round((100 * x.got) / dpeak))}%"></i></div><div class="dtl">${esc(dayShort(x.d))}</div></div>`).join('')
+              : trend.map((x) => `<div class="dtc${x.mm === m ? ' now' : ''}" title="${esc(fmtMonth(x.mm))}: ${rm(x.got)} daripada ${rm(x.target)}">
+              <div class="dtv num">${kfmt(x.got)}</div>
+              <div class="dtb"><i class="g" style="height:${Math.round((100 * x.target) / peak)}%"></i><i class="v" style="height:${Math.round((100 * x.got) / peak)}%"></i></div>
+              <div class="dtl">${esc(mon(x.mm))}</div></div>`).join('')}</div></section>` : ''}
+        </div>
+
+        <div class="dcol dcol-r">
+          <section class="dcard"><div class="dh">${icon('book')}<b>Bacaan terkini</b><button class="link" data-act="nav" data-tab="rekod" data-r="hafazan">Rekod baharu</button></div>${recentHtml}</section>
+          ${admin ? `<section class="dcard"><div class="dh">${icon('coin')}<b>Tunggakan</b><span>${oweList.length ? rm(oweTotal) : ''}</span></div>${oweHtml}</section>` : ''}
+          ${admin ? `<section class="dcard"><div class="dh">${icon('users')}<b>Guru hari ini</b><span>${guruHadir}/${guru.length} hadir</span></div>${guruHtml}</section>` : ''}
+          <section class="dcard"><div class="dh">${icon('more')}<b>Pengumuman</b>${admin ? '<button class="link" data-act="tab" data-tab="ann">Urus</button>' : ''}</div>
+            ${S.d.ann.slice(0, 2).map((a) => `<div class="rl"><span class="grow"><b>${esc(a.title)}</b><small>${esc(a.body).slice(0, 90)}</small></span></div>`).join('') || '<p class="hint" style="padding:8px 2px">Tiada pengumuman.</p>'}</section>
+        </div>
+      </div>`;
     },
 
     students() {
@@ -584,18 +715,24 @@
 
     more() {
       const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
+      const link = (tab, t, sub) => `<button class="panel pad link-card" data-act="tab" data-tab="${tab}"><div class="grow"><div class="t">${t}</div><div class="s">${sub}</div></div><span aria-hidden="true">›</span></button>`;
       return `<div class="page-head"><h1>Lagi</h1></div>
-        <button class="panel pad link-card" data-act="tab" data-tab="guru"><div class="grow"><div class="t">Guru dan kehadiran guru</div>
-          <div class="s">Imbasan muka, laporan masuk dan keluar, mod kiosk</div></div><span aria-hidden="true">›</span></button>
-        <details class="fold"><summary>Pengumuman</summary><div class="inner">
+        ${link('kelas', `Kelas (${S.d.halaqah.length})`, 'Tambah kelas, jadual, yuran dan lokasi')}
+        ${link('guru', 'Guru dan kehadiran guru', 'Imbasan muka, laporan masuk dan keluar, mod kiosk')}
+        ${link('ibubapa', `Ibu bapa (${parents.length})`, 'Ibu bapa berdaftar dan anak yang dipautkan')}
+        ${link('ann', `Pengumuman (${S.d.ann.length})`, 'Hantar dan urus pengumuman kepada ibu bapa')}
+        ${link('users', `Pengguna dan peranan (${S.d.profiles.length})`, 'Pentadbir, ustaz, ibu bapa dan peranti kiosk')}
+        ${accountBlock()}`;
+    },
+    ann() { return `<div class="page-head"><h1>Pengumuman</h1></div><div class="panel pad">
           <form data-form="announcement">
             <label class="f"><span>Tajuk</span><input name="title" required maxlength="120"></label>
             <label class="f"><span>Mesej</span><textarea name="body" required></textarea></label>
             <button class="btn block" type="submit">Hantar pengumuman</button>
           </form>
           ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
-        </div></details>
-        <details class="fold"><summary>Kelas (${S.d.halaqah.length})</summary><div class="inner">
+        </div>`; },
+    kelas() { return `<div class="page-head"><h1>Kelas</h1><p class="sub">${S.d.halaqah.length} kelas</p></div><div class="panel pad">
           <form data-form="halaqah">
             <label class="f"><span>Nama kelas</span><input name="name" required maxlength="80"></label>
             <label class="f"><span>Kategori kelas</span><select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
@@ -607,22 +744,21 @@
             <button class="btn block" type="submit">Tambah kelas</button>
           </form>
           ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div></div><button class="btn danger sm" data-act="halDel" data-id="${h.id}">Padam</button></div>`).join('')}</div>` : ''}
-        </div></details>
-        <details class="fold"><summary>Ibu bapa berdaftar (${parents.length})</summary><div class="inner">
+        </div>`; },
+    ibubapa() { const parents = S.d.profiles.filter((p) => p.role === 'penjaga'); return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div><div class="panel pad">
           ${parents.length ? `<div class="panel" style="margin:0">${parents.map((p) => {
             const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).map((g) => stuName(g.student_id));
             return `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div>
               <div class="s">${kids.length ? 'Anak: ' + esc(kids.join(', ')) : 'Belum dipautkan kepada pelajar'}</div></div></div>`;
           }).join('')}</div><p class="hint" style="margin-top:10px">Untuk memautkan, buka pelajar di tab Pelajar dan pilih ibu bapa.</p>` : '<p class="hint">Belum ada ibu bapa mendaftar.</p>'}
-        </div></details>
-        <details class="fold"><summary>Pengguna dan peranan (${S.d.profiles.length})</summary><div class="inner">
+        </div>`; },
+    users() { return `<div class="page-head"><h1>Pengguna dan peranan</h1></div><div class="panel pad">
           <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini. Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.</p>
           <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
             ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
               : `<select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</div>`).join('')}</div>
-        </div></details>
-        ${accountBlock()}`;
-    }
+        </div>`; },
+    akaun() { return `<div class="page-head"><h1>Akaun saya</h1></div>${accountBlock()}`; }
   };
 
   ADMIN_VIEWS.guru = () => guruView();
@@ -632,7 +768,8 @@
     home: () => ADMIN_VIEWS.home(),
     students: () => ADMIN_VIEWS.students(),
     rekod: () => ADMIN_VIEWS.rekod(),
-    more: () => `<div class="page-head"><h1>Lagi</h1></div><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`
+    more: () => `<div class="page-head"><h1>Lagi</h1></div><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`,
+    akaun: () => ADMIN_VIEWS.akaun()
   };
 
   function studentList() {
@@ -1276,6 +1413,12 @@
     child(el) { S.childId = el.dataset.id; render(); },
     recTab(el) { S.rekod = el.dataset.r; render(); },
     recCat(el) { setRecCat(el.dataset.c); },
+    nav(el) { S.tab = el.dataset.tab; if (el.dataset.r) S.rekod = el.dataset.r; S.navOpen = false; render(); window.scrollTo(0, 0); },
+    dashK(el) { S.dashK = el.dataset.k; render(); },
+    dashC(el) { S.dashC = el.dataset.k; render(); },
+    navOpen() { S.navOpen = true; $('.sshell')?.classList.add('nav-open'); },
+    navClose() { S.navOpen = false; $('.sshell')?.classList.remove('nav-open'); },
+    classAtt(el) { S.tab = 'rekod'; S.rekod = 'hadir'; S.attHalaqah = el.dataset.id; render(); window.scrollTo(0, 0); },
     async reload() { await bootData(); },
     async logout() {
       if (isKiosk() && !confirm('Log keluar peranti kiosk ini?')) return;
@@ -1590,7 +1733,8 @@
       else sel.value = p?.role || 'penjaga';
     }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'gsearch' && e.key === 'Enter') { e.preventDefault(); S.search = e.target.value; S.tab = 'students'; render(); const g = $('#gsearch'); if (g) g.focus(); return; } if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
 
   /* ---------- Permulaan ---------- */
   async function bootData() {
@@ -1626,7 +1770,12 @@
   if (!PORTAL_INFO[PORTAL]) {
     renderChooser();
   } else {
-    sb.auth.onAuthStateChange((event, session) => {
+    setInterval(() => {
+    const c = document.getElementById('dashClock');
+    if (c) c.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()).replace(':', ' : ');
+  }, 15000);
+
+  sb.auth.onAuthStateChange((event, session) => {
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
       setTimeout(() => onSession(session), 0);
     });
