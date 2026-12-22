@@ -888,3 +888,39 @@ details.cls-sec > summary .dot { margin: 0; }
 details.cls-sec > .row { padding-left: 18px; }
 body.dark .cls-filter .chip[aria-pressed="true"] { background: rgba(227,179,65,.16); border-color: rgba(227,179,65,.45); color: #F6D98A; }
 body.dark .cls-filter .chip.warn { border-color: #5A4A20; }
+
+/* Imbasan muka pelajar */
+.scan-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 12px 16px 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line);
+  background: linear-gradient(135deg, rgba(227,179,65,.12), transparent 60%), var(--card); box-shadow: var(--shadow); }
+.scan-card b { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.scan-card b svg { width: 20px; height: 20px; fill: none; stroke: var(--gold, #B8860B); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.scan-card small { display: block; color: var(--mut); font-size: 12.5px; margin-top: 2px; }
+.scan-card .grow { min-width: 200px; }
+.scan-card .dt-bar { margin-top: 8px; }
+.scan-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.scan-btns .btn[disabled] { opacity: .5; }
+.sscan { gap: 14px; }
+.ss-body { display: grid; gap: 16px; width: 100%; max-width: 980px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .ss-body { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; } }
+.ss-main { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.ss-prog { width: min(100%, 420px); text-align: center; font-size: 15px; color: #CDE6D3; }
+.ss-prog b { font-size: 26px; color: #fff; }
+.ss-track { height: 8px; border-radius: 6px; background: rgba(255,255,255,.12); margin-top: 8px; overflow: hidden; }
+.ss-track i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3FBF8F, #F0C557); transition: width .3s; }
+.ss-side { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 14px 16px; }
+.ss-side h4 { margin: 4px 0 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #A8D3B4; }
+.ss-side h4 + .ss-list { margin-bottom: 14px; }
+.ss-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.ss-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.ss-list li small { margin-left: auto; color: #A8D3B4; font-size: 12px; }
+.ss-list.wait { max-height: 38vh; overflow-y: auto; }
+.ss-ok { color: #7FE0B8; font-weight: 800; }
+.ss-nf { margin-left: auto; font-size: 11px; color: #F2C46D; }
+.ss-empty { color: #A8D3B4; background: none !important; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .kiosk.sscan { display: flex; }
+  .sscan .k-cam { grid-row: auto; grid-column: auto; }
+  .sscan .k-note { grid-column: auto; }
+}
+.sscan .ss-body { flex: 1; align-content: center; }
+.k-cam.rear video { transform: none; }
