@@ -924,3 +924,4 @@ body.dark .cls-filter .chip.warn { border-color: #5A4A20; }
 }
 .sscan .ss-body { flex: 1; align-content: center; }
 .k-cam.rear video { transform: none; }
+.row-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

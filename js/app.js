@@ -750,13 +750,15 @@
           ${halaqahForm(null)}
           ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div><div class="s">Bayaran guru ${rm(h.hourly_rate ?? 18)} sejam, ${Number(h.session_hours ?? 1)} jam setiap sesi</div></div><button class="btn ghost sm" data-act="halEdit" data-id="${h.id}">Ubah</button></div>`).join('')}</div>` : ''}
         </div>`; },
-    ibubapa() { const parents = S.d.profiles.filter((p) => p.role === 'penjaga'); return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div><div class="panel pad">
-          ${parents.length ? `<div class="panel" style="margin:0">${parents.map((p) => {
-            const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).map((g) => stuName(g.student_id));
-            return `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div>
-              <div class="s">${kids.length ? 'Anak: ' + esc(kids.join(', ')) : 'Belum dipautkan kepada pelajar'}</div></div></div>`;
-          }).join('')}</div><p class="hint" style="margin-top:10px">Untuk memautkan, buka pelajar di tab Pelajar dan pilih ibu bapa.</p>` : '<p class="hint">Belum ada ibu bapa mendaftar.</p>'}
-        </div>`; },
+    ibubapa() {
+      const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
+      const term = (S.parentSearch || '').trim().toLowerCase();
+      const list = parents.filter((p) => !term || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(term));
+      return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div>
+        ${parents.length > 5 ? `<div class="search"><input type="search" id="parentSearch" placeholder="Cari nama, e-mel atau telefon" value="${esc(S.parentSearch || '')}" autocomplete="off" aria-label="Cari ibu bapa"></div>` : ''}
+        <div class="panel" id="parentList">${parentRows(list, parents.length)}</div>
+        <p class="hint" style="margin:10px 16px 0">Ibu bapa mendaftar sendiri di Portal Ibu Bapa. Tekan <b>Ubah</b> untuk menukar nama, telefon atau anak yang dipautkan.</p>`;
+    },
     users() { return `<div class="page-head"><h1>Pengguna dan peranan</h1></div><div class="panel pad">
           <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini. Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.</p>
           <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
@@ -1632,6 +1634,41 @@
     fn(d); S.siteDraft = d; render();
   }
 
+  function parentRows(list, total) {
+    if (!total) return '<p class="hint" style="padding:12px 0">Belum ada ibu bapa mendaftar.</p>';
+    if (!list.length) return '<p class="hint" style="padding:12px 0">Tiada padanan.</p>';
+    return list.map((p) => {
+      const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).map((g) => stuName(g.student_id));
+      return `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div>
+        <div class="s">${esc([p.email, p.phone].filter(Boolean).join(' · '))}</div>
+        <div class="s">${kids.length ? 'Anak: ' + esc(kids.join(', ')) : '<span style="color:var(--gold, #B8860B)">Belum dipautkan kepada pelajar</span>'}</div></div>
+        <div class="row-btns"><button class="btn ghost sm" data-act="parentEdit" data-id="${p.id}">Ubah</button>
+        <button class="btn danger sm" data-act="parentDel" data-id="${p.id}">Padam</button></div></div>`;
+    }).join('');
+  }
+  function parentSheet(id) {
+    const p = byId(S.d.profiles, id);
+    if (!p) { closeSheet(); return; }
+    const links = S.d.guardians.filter((g) => g.guardian_id === id);
+    const linked = new Set(links.map((l) => l.student_id));
+    const avail = S.d.students.filter((x) => !linked.has(x.id)).sort((a, b) => a.full_name.localeCompare(b.full_name));
+    openSheet(p.full_name || 'Ibu bapa', `<form data-form="parent"><input type="hidden" name="id" value="${id}">
+        <label class="f" style="margin-top:0"><span>Nama penuh</span><input name="full_name" required maxlength="120" value="${esc(p.full_name || '')}"></label>
+        <div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" maxlength="30" value="${esc(p.phone || '')}"></label>
+        <label class="f"><span>E-mel log masuk</span><input value="${esc(p.email || '')}" disabled></label></div>
+        <button class="btn block" type="submit" style="margin-top:12px">Simpan perubahan</button></form>
+      <h3>Anak yang dipautkan</h3>
+      <div class="panel">${links.map((l) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(l.student_id))}</div><div class="s">${esc(l.relationship || 'Penjaga')}</div></div>
+        <button class="btn danger sm" data-act="parentUnlink" data-sid="${l.student_id}" data-gid="${id}">Buang</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Belum dipautkan kepada pelajar.</p>'}</div>
+      ${avail.length ? `<form data-form="parentLink" class="two" style="align-items:end"><input type="hidden" name="guardian_id" value="${id}">
+        <label class="f" style="margin-top:8px"><span>Pautkan anak</span><select name="student_id" required><option value="">Pilih pelajar</option>${avail.map((x) => `<option value="${x.id}">${esc(x.full_name)}</option>`).join('')}</select></label>
+        <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
+        <button class="btn ghost block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>` : ''}
+      <h3>Padam akaun</h3>
+      <p class="s">Log masuk ibu bapa ini dibuang dan pautan kepada anak terputus. Rekod anak (kehadiran, bacaan, yuran) kekal. Tindakan ini tidak boleh dibatalkan.</p>
+      <div class="actions"><button class="btn danger" data-act="parentDel" data-id="${id}">Padam akaun ibu bapa</button></div>`, { type: 'parent', id });
+  }
+
   function guruView() {
     const day = S.guruDate || (S.guruDate = klDay());
     const todayKL = klDay();
@@ -1859,6 +1896,23 @@
       else ok = await run(() => q(sb.from('juz_progress').delete().eq('student_id', sid).eq('juz', n)));
       if (ok) { await refresh('juz'); refreshSheet(); }
     },
+    parentEdit(el) { parentSheet(el.dataset.id); },
+    async parentDel(el) {
+      const p = byId(S.d.profiles, el.dataset.id);
+      if (!p) return;
+      const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).length;
+      if (!confirm(`Padam akaun ${p.full_name || p.email}?\n\nLog masuk akan dibuang${kids ? ` dan pautan kepada ${kids} anak terputus` : ''}. Rekod anak kekal. Tindakan ini tidak boleh dibatalkan.`)) return;
+      if (await run(() => q(sb.rpc('admin_delete_parent', { target: p.id })), 'Akaun ibu bapa dipadam')) {
+        if (S.sheet?.type === 'parent') closeSheet();
+        await refresh('profiles', 'guardians'); render();
+      }
+    },
+    async parentUnlink(el) {
+      if (!confirm('Buang pautan anak ini daripada ibu bapa?')) return;
+      if (await run(() => q(sb.from('student_guardians').delete().eq('student_id', el.dataset.sid).eq('guardian_id', el.dataset.gid)), 'Pautan dibuang')) {
+        await refresh('guardians'); parentSheet(el.dataset.gid); render();
+      }
+    },
     async rmGuardian(el) {
       if (!confirm('Buang pautan ibu bapa ini daripada pelajar?')) return;
       if (await run(() => q(sb.from('student_guardians').delete().eq('student_id', el.dataset.sid).eq('guardian_id', el.dataset.gid)), 'Pautan dibuang')) {
@@ -1988,6 +2042,22 @@
         await refresh('students', 'sc'); id = val(fd, 'id') || null;
         if (id) { openSheet(stuName(id), studentSheetHtml(id), { type: 'student', id }); loadStudentHafazan(id).then(refreshSheet); } else closeSheet();
         render();
+      }
+    },
+    async parent(f) {
+      const fd = new FormData(f);
+      const id = val(fd, 'id');
+      if (!val(fd, 'full_name')) { toast('Isi nama.', true); return; }
+      if (await run(() => q(sb.rpc('admin_update_parent', { target: id, new_name: val(fd, 'full_name'), new_phone: val(fd, 'phone') })), 'Maklumat ibu bapa disimpan')) {
+        await refresh('profiles'); closeSheet(); render();
+      }
+    },
+    async parentLink(f) {
+      const fd = new FormData(f);
+      const gid = val(fd, 'guardian_id');
+      if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
+      if (await run(() => q(sb.from('student_guardians').insert({ student_id: val(fd, 'student_id'), guardian_id: gid, relationship: val(fd, 'relationship') })), 'Anak dipautkan')) {
+        await refresh('guardians'); parentSheet(gid); render();
       }
     },
     async guardian(f) {
@@ -2138,6 +2208,7 @@
     if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
   }, true);
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
     if (e.target.id === 'claimHours' || e.target.id === 'claimRate') $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
