@@ -511,6 +511,14 @@
       el.disabled = !!el.closest('[hidden]');
     });
   }
+  // Pelajar yang dicari/ditekan di Kehadiran terus dipilih dalam borang Bacaan.
+  function carryStudent(id) {
+    const st = byId(S.d.students, id); if (!st) return;
+    S.lastStudent = id;
+    S.hafHal = S.attHalaqah && inClass(st, S.attHalaqah) ? S.attHalaqah : '';
+    const h = byId(S.d.halaqah, S.hafHal) || classesOf(st)[0];
+    if (h?.category) S.recCat = h.category;
+  }
   function setRecCat(cat) {
     S.recCat = cat;
     const f = document.getElementById('hafForm');
@@ -908,7 +916,7 @@
       ${list.length ? `<div class="search search-scan" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off">
         ${list.some((x) => hasFace(x.id)) ? '<button class="btn gold" data-act="sscanOpen" title="Imbas muka pelajar">' + icon('user') + 'Imbas</button>' : ''}</div>` : ''}
       <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan.</p>
-      <div class="panel" id="attList">${list.length ? list.map((s) => `<div class="att" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
+      <div class="panel" id="attList">${list.length ? list.map((s) => `<div class="att" data-sid="${s.id}" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
         <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${Object.keys(HADIR).map((k) =>
           `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR[k]}</button>`).join('')}</div></div>`).join('')
         : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>
@@ -2114,7 +2122,7 @@
       openSheet('Belum direkod bacaan', `<p class="s" style="margin:0 0 8px">${list.length} pelajar hadir pada ${esc(fmtDate(S.attDate))} tetapi belum ada rekod bacaan.</p>
         <div class="panel">${list.map((x) => `<div class="row"><div class="grow"><div class="t">${esc(x.full_name)}</div><div class="s">${esc(classNames(x))}</div></div><button class="btn sm" data-act="quickRec" data-id="${x.id}">Rekod</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Semua sudah direkod ✓</p>'}</div>`, { type: 'plain' });
     },
-    quickRec(el) { if (S.sscan) SS.paused = true; openQuickRec(el.dataset.id); },
+    quickRec(el) { if (S.sscan) SS.paused = true; carryStudent(el.dataset.id); openQuickRec(el.dataset.id); },
     ssRecordToggle() { S.ssRecord = S.ssRecord === false; const b = $('[data-act=ssRecordToggle]'); if (b) { b.classList.toggle('on', S.ssRecord); b.setAttribute('aria-pressed', String(S.ssRecord)); b.textContent = S.ssRecord ? '✓ Buka rekod bacaan selepas imbas' : 'Kehadiran sahaja'; } },
     faceSearch() {
       S.attDate = today();
@@ -2648,7 +2656,7 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
-    if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) n++; }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; }
+    if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0, last = ''; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) { n++; last = r.dataset.sid; } }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; if (t && n === 1) carryStudent(last); }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
     if (e.target.id === 'myHours') { const hh = claimHal($('#myHal')?.value); $('#myTotal').textContent = rm(claimCalc({ hours: e.target.value, rate: hh?.hourly_rate ?? 0 })); }
