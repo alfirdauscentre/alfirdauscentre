@@ -988,3 +988,19 @@ body.dark .today-cls .chip[aria-pressed="true"] { background: rgba(227,179,65,.1
 .pend-card b { display: block; font-size: 14.5px; }
 .pend-card small { display: block; font-size: 12.5px; margin-top: 2px; opacity: .9; }
 body.dark .pend-card { background: var(--gold1); border-color: #5A4A20; color: #F3D27A; }
+
+/* Slot kehadiran guru + peringatan tuntutan */
+.myatt-wrap { padding-top: 4px; }
+.myatt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 16px 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
+.myatt b { display: block; font-size: 15px; }
+.myatt small { display: block; color: var(--mut); font-size: 13px; margin-top: 2px; }
+.myatt .grow { min-width: 180px; }
+.myatt.in { border-color: rgba(63,191,118,.45); background: linear-gradient(135deg, rgba(63,191,118,.10), transparent 60%), var(--card); }
+.myatt.done { opacity: .95; }
+.remind-card { display: block; width: calc(100% - 32px); margin: 10px 16px 0; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid #F0DDA6; background: #FFF8E6; color: #7A5A12; cursor: pointer; animation: remindPulse 2.4s ease-in-out 3; }
+.remind-card b { display: block; font-size: 14.5px; }
+.remind-card small { display: block; font-size: 12.5px; margin-top: 2px; }
+body.dark .remind-card { background: var(--gold1); border-color: #5A4A20; color: #F3D27A; }
+@keyframes remindPulse { 50% { box-shadow: 0 0 0 4px rgba(227,179,65,.25); } }
+@media (min-width: 900px) { .sshell main.wide .myatt, .sshell main.wide .remind-card { margin-left: 0; margin-right: 0; width: 100%; } .myatt-wrap { margin-bottom: 16px; } }
+@media (prefers-reduced-motion: reduce) { .remind-card { animation: none; } }

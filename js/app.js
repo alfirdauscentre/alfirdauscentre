@@ -787,7 +787,7 @@
 
   /* Ustaz: sama seperti pihak pusat tetapi tanpa yuran dan pentadbiran */
   const USTAZ_VIEWS = {
-    home: () => ADMIN_VIEWS.home(),
+    home: () => `${myTeacher() ? `<div class="myatt-wrap">${myAttCard()}</div>` : ''}${ADMIN_VIEWS.home()}`,
     students: () => ADMIN_VIEWS.students(),
     rekod: () => ADMIN_VIEWS.rekod(),
     tuntutan: () => myClaimView(),
@@ -1664,27 +1664,16 @@
         <td class="num hide-sm"><button class="btn ghost sm" data-act="claimTeacher" data-id="${r.t.id}">Butiran</button></td></tr>`).join('')}
       </tbody><tfoot><tr><td><b>Jumlah</b></td><td class="num hide-sm"><b>${tot('n')}</b></td><td class="num"><b>${Number(tot('h')).toLocaleString('ms-MY', { maximumFractionDigits: 2 })}</b></td><td class="num"><b>${rm(tot('amt'))}</b></td><td class="num"><b>${rm(tot('owe'))}</b></td><td class="hide-sm"></td></tr></tfoot></table></div>`;
   }
-  function myClaimView() {
-    const t = myTeacher();
-    const m = S.claimMonth || (S.claimMonth = monthStart());
-    const head = `<div class="page-head"><h1>Tuntutan saya</h1><p class="sub">Bayaran mengikut jam mengajar</p></div>`;
-    if (!t) return head + empty('Akaun belum dipautkan', 'Minta pentadbir memautkan akaun anda kepada rekod guru di halaman Guru. Selepas itu tekan Muat semula.', '<button class="btn" data-act="reload">Muat semula</button>');
-    const mine = S.d.claims.filter((c) => c.teacher_id === t.id);
-    const ok = mine.filter(countable);
+  function myAttToday() { const t = myTeacher(); return t ? (S.d.tattToday || []).find((a) => a.teacher_id === t.id && a.work_date === klDay()) || null : null; }
+  const claimedToday = () => { const t = myTeacher(); return !!t && S.d.claims.some((c) => c.teacher_id === t.id && c.work_date === today() && c.status !== 'ditolak'); };
+  function myClaimForm() {
     const d = S.myClaimDraft || {};
     pickClass();
     const hid = d.halaqah_id || S.attHalaqah || '';
     const h = claimHal(hid);
     const hours = d.hours ?? (h ? Number(h.session_hours ?? 1) : '');
-    return head + `
-      <div class="month-nav"><button class="icon-btn" data-act="claimMonth" data-n="-1" aria-label="Bulan sebelum">‹</button>
-        <strong>${esc(fmtMonth(m))}</strong>
-        <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
-      <div class="counts claim-counts"><div><b class="num">${jam(sum(ok, (c) => c.hours))}</b><span>Jumlah jam</span></div>
-        <div><b class="num">${rm(sum(ok, (c) => c.amount))}</b><span>Jumlah tuntutan</span></div>
-        <div><b class="num">${rm(sum(ok.filter((c) => c.status === 'dibayar'), (c) => c.amount))}</b><span>Sudah dibayar</span></div></div>
-      <h2 class="sec-title">Isi borang tuntutan</h2>
-      <form class="panel pad" data-form="myClaim">
+    const att = myAttToday();
+    return `      <form class="panel pad" data-form="myClaim">${att?.clock_in ? `<p class="hint" style="margin:0 0 10px">Kehadiran anda hari ini: masuk ${klClock(att.clock_in)}${att.clock_out ? `, keluar ${klClock(att.clock_out)} (${hm(minsOf(att))})` : ''}.</p>` : ''}
         <div class="two"><label class="f" style="margin-top:0"><span>Tarikh mengajar</span><input name="work_date" type="date" required max="${today()}" min="${addDays(-62)}" value="${esc(d.work_date || today())}"></label>
         <label class="f" style="margin-top:0"><span>Jumlah jam</span><input name="hours" id="myHours" type="number" inputmode="decimal" min="0.25" max="12" step="0.25" required value="${esc(hours)}"></label></div>
         <label class="f"><span>Kelas</span><select name="halaqah_id" id="myHal" required><option value="">Pilih kelas</option>${Object.keys(CAT).map((cat) => {
@@ -1695,7 +1684,64 @@
         <div class="claim-total">Anggaran tuntutan <b id="myTotal">${rm(claimCalc({ hours, rate: h?.hourly_rate ?? 0 }))}</b></div>
         <button class="btn block" type="submit">Hantar tuntutan</button>
         <p class="hint" style="margin-top:8px">Isi selepas setiap sesi mengajar. Kadar mengikut kelas. Tuntutan disimpan terus dan dibayar oleh pihak pusat pada hujung bulan.</p>
-      </form>
+      </form>`;
+  }
+  // Slot kehadiran guru (sahkan hadir / pulang) + peringatan tuntutan
+  function myAttCard() {
+    const t = myTeacher();
+    if (!t) return '';
+    const a = myAttToday();
+    const remind = a && !claimedToday();
+    return `<div class="myatt${a ? (a.clock_out ? ' done' : ' in') : ''}">
+        <div class="grow"><b>Kehadiran saya hari ini</b>
+          <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : 'Belum disahkan. Tekan "Sahkan hadir" bila tiba di kelas.'}</small></div>
+        ${!a ? '<button class="btn" data-act="selfClock" data-a="masuk">Sahkan hadir</button>'
+          : !a.clock_out ? '<button class="btn gold" data-act="selfClock" data-a="keluar">Pulang</button>' : '<span class="badge ok">Selesai</span>'}
+      </div>
+      ${remind ? `<button class="remind-card" data-act="claimNow"><b>🔔 Jangan lupa isi tuntutan hari ini</b><small>${a.clock_out ? 'Anda sudah pulang tetapi tuntutan hari ini belum diisi.' : 'Isi tuntutan sebelum pulang. Tekan di sini.'}</small></button>` : ''}`;
+  }
+  function claimNowSheet() {
+    openSheet('Isi tuntutan hari ini', `<p class="s" style="margin:0 0 10px">Sebelum pulang, isi tuntutan untuk sesi yang anda ajar hari ini. Tekan sekali lagi untuk kelas lain.</p>${myClaimForm()}`, { type: 'claimNow' });
+  }
+  let remindTimer = null;
+  function scheduleClaimReminder() {
+    clearTimeout(remindTimer);
+    const a = myAttToday();
+    if (!a || a.clock_out || claimedToday()) return;
+    // Peringatan bila kelas semasa hampir tamat (jika aplikasi masih dibuka)
+    const h = currentClass(); const sl = h && slotOf(h);
+    const mins = sl ? sl.end - 10 - nowMin() : null;
+    if (mins == null || mins < 0) return;
+    remindTimer = setTimeout(() => notifyClaim(), Math.min(mins, 600) * 60000);
+  }
+  async function notifyClaim() {
+    if (claimedToday()) return;
+    toast('🔔 Kelas hampir tamat. Jangan lupa isi tuntutan sebelum pulang.');
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const reg = await navigator.serviceWorker?.getRegistration?.();
+        const opt = { body: 'Kelas hampir tamat. Isi tuntutan hari ini sebelum pulang.', icon: 'icons/icon-192.png', tag: 'tuntutan' };
+        if (reg) reg.showNotification('Al Firdaus: isi tuntutan', opt); else new Notification('Al Firdaus: isi tuntutan', opt);
+      }
+    } catch { /* abaikan */ }
+  }
+
+  function myClaimView() {
+    const t = myTeacher();
+    const m = S.claimMonth || (S.claimMonth = monthStart());
+    const head = `<div class="page-head"><h1>Tuntutan saya</h1><p class="sub">Bayaran mengikut jam mengajar</p></div>`;
+    if (!t) return head + empty('Akaun belum dipautkan', 'Minta pentadbir memautkan akaun anda kepada rekod guru di halaman Guru. Selepas itu tekan Muat semula.', '<button class="btn" data-act="reload">Muat semula</button>');
+    const mine = S.d.claims.filter((c) => c.teacher_id === t.id);
+    const ok = mine.filter(countable);
+    return head + `${myAttCard()}
+      <div class="month-nav"><button class="icon-btn" data-act="claimMonth" data-n="-1" aria-label="Bulan sebelum">‹</button>
+        <strong>${esc(fmtMonth(m))}</strong>
+        <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
+      <div class="counts claim-counts"><div><b class="num">${jam(sum(ok, (c) => c.hours))}</b><span>Jumlah jam</span></div>
+        <div><b class="num">${rm(sum(ok, (c) => c.amount))}</b><span>Jumlah tuntutan</span></div>
+        <div><b class="num">${rm(sum(ok.filter((c) => c.status === 'dibayar'), (c) => c.amount))}</b><span>Sudah dibayar</span></div></div>
+      <h2 class="sec-title">Isi borang tuntutan</h2>
+      ${myClaimForm()}
       <h2 class="sec-title">Tuntutan ${esc(fmtMonth(m))} (${mine.length})</h2>
       <div class="panel">${claimRows(mine, 'mine') || empty('Belum ada tuntutan', 'Isi borang di atas selepas setiap sesi mengajar.')}</div>`;
   }
@@ -2144,6 +2190,25 @@
       if (!confirm('Padam tuntutan ini?')) return;
       if (await run(() => q(sb.from('teacher_claims').delete().eq('id', el.dataset.id)), 'Tuntutan dipadam')) { await refresh('claims'); render(); if (S.sheet?.type === 'claimTeacher') claimTeacherSheet(S.sheet.id); }
     },
+    async selfClock(el) {
+      const a = el.dataset.a;
+      if (a === 'keluar' && !confirm('Sahkan anda mahu pulang sekarang?')) return;
+      el.disabled = true;
+      try {
+        const { data, error } = await sb.rpc('teacher_self_clock', { p_action: a });
+        if (error) throw error;
+        await refresh('tattToday');
+        if (data.action === 'masuk') {
+          toast(`Kehadiran disahkan. Masuk ${klClock(data.at)}.`);
+          try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* abaikan */ }
+          render(); scheduleClaimReminder();
+        } else if (data.action === 'keluar') {
+          toast(`Pulang ${klClock(data.at)}. Sila isi tuntutan hari ini.`);
+          render(); if (!claimedToday()) claimNowSheet();
+        } else { toast('Kehadiran hari ini sudah disahkan.'); render(); }
+      } catch (e) { fail(e); el.disabled = false; }
+    },
+    claimNow() { claimNowSheet(); },
     async claimApprove(el) {
       if (await run(() => q(sb.from('teacher_claims').update({ status: 'belum', reviewed_at: new Date().toISOString() }).eq('id', el.dataset.id).eq('status', 'menunggu')), 'Tuntutan diluluskan')) { await refresh('claims'); render(); }
     },
@@ -2519,7 +2584,9 @@
       if (await run(() => q(sb.rpc('submit_teacher_claim', args)), `Tuntutan ${rm(claimCalc({ hours: args.p_hours, rate: h?.hourly_rate ?? 0 }))} disimpan`)) {
         S.myClaimDraft = { work_date: args.p_date };
         const mm = args.p_date.slice(0, 7) + '-01'; if (mm !== S.claimMonth) S.claimMonth = mm;
-        await refresh('claims'); render();
+        await refresh('claims');
+        if (S.sheet?.type === 'claimNow') closeSheet();
+        render(); clearTimeout(remindTimer);
       }
     },
     async claim(f) {
@@ -2638,11 +2705,12 @@
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
-      if (role === 'ustaz') keys.push('teachers', 'claims');
+      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();
       if (role === 'penjaga') setTimeout(payReturn, 0);
+      if (role === 'ustaz' || role === 'admin') setTimeout(scheduleClaimReminder, 0);
     } catch (e) {
       console.error(e);
       S.error = friendly(e);
