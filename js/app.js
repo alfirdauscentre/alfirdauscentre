@@ -386,7 +386,7 @@
   const USTAZ_NAV = [
     ['Utama', [['home', 'Ringkasan', 'grid']]],
     ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book']]],
-    ['Tetapan', [['akaun', 'Akaun saya', 'user']]]
+    ['Saya', [['tuntutan', 'Tuntutan saya', 'clock'], ['akaun', 'Akaun saya', 'user']]]
   ];
   const navKey = () => (S.tab === 'rekod' ? `rekod:${S.rekod}` : S.tab);
   const PARENT_TABS = [['home', 'Anak', 'home'], ['hafazan', 'Bacaan', 'book'], ['hadir', 'Kehadiran', 'cal'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
@@ -587,7 +587,9 @@
       if (admin && notGen) att.push(['coin', 'warn', `Yuran ${fmtMonth(m).split(' ')[0]} belum dijana`, `${notGen} pelajar aktif`, 'data-act="tab" data-tab="fees"']);
       if (admin && oweList.filter(([, o]) => o.n > 1).length) att.push(['coin', 'bad', `${oweList.filter(([, o]) => o.n > 1).length} pelajar tertunggak lebih sebulan`, `Jumlah tunggakan ${rm(oweTotal)}`, 'data-act="tab" data-tab="fees"']);
       if (absent3.length) att.push(['close', 'bad', `${absent3.length} pelajar tidak hadir 3 kali atau lebih`, absent3.slice(0, 2).map((s) => s.full_name).join(', ') + (absent3.length > 2 ? '…' : ''), `data-act="student" data-id="${absent3[0].id}"`]);
-      const claimOwe = (S.d.claims || []).filter((c) => c.status !== 'dibayar' && c.work_date >= m);
+      const claimWait = (S.d.claims || []).filter((c) => c.status === 'menunggu');
+      if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
+      const claimOwe = (S.d.claims || []).filter((c) => c.status === 'belum' && c.work_date >= m);
       if (admin && claimOwe.length) att.push(['clock', 'info', `Tuntutan guru belum dibayar ${rm(sum(claimOwe, (c) => c.amount))}`, `${claimOwe.length} sesi bulan ini`, 'data-act="nav" data-tab="tuntutan"']);
       if (noClass.length) att.push(['users', 'info', `${noClass.length} pelajar belum ada kelas`, noClass.slice(0, 2).map((s) => s.full_name).join(', '), 'data-act="tab" data-tab="students"']);
       if (admin && guru.length && guruHadir < guru.length) att.push(['users', 'info', `${guru.length - guruHadir} guru belum imbas masuk`, 'Kehadiran guru hari ini', 'data-act="tab" data-tab="guru"']);
@@ -782,7 +784,8 @@
     home: () => ADMIN_VIEWS.home(),
     students: () => ADMIN_VIEWS.students(),
     rekod: () => ADMIN_VIEWS.rekod(),
-    more: () => `<div class="page-head"><h1>Lagi</h1></div><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`,
+    tuntutan: () => myClaimView(),
+    more: () => `<div class="page-head"><h1>Lagi</h1></div><button class="panel pad link-card" data-act="tab" data-tab="tuntutan"><div class="grow"><div class="t">Tuntutan saya</div><div class="s">Isi borang tuntutan jam mengajar dan semak status bayaran</div></div><span aria-hidden="true">›</span></button><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`,
     akaun: () => ADMIN_VIEWS.akaun()
   };
 
@@ -1531,11 +1534,16 @@
   /* ---------- Tuntutan guru (bayaran mengikut jam) ---------- */
   const claimHal = (id) => byId(S.d.halaqah, id);
   const jam = (n) => `${Number(n).toLocaleString('ms-MY', { maximumFractionDigits: 2 })} jam`;
+  const CLAIM_ST = { menunggu: ['warn', 'Menunggu kelulusan'], belum: ['', 'Diluluskan'], dibayar: ['ok', 'Dibayar'], ditolak: ['bad', 'Ditolak'] };
+  const claimBadge = (st) => { const [c, l] = CLAIM_ST[st] || ['', st]; return `<span class="badge ${c}">${l}</span>`; };
+  const countable = (c) => c.status !== 'ditolak';
+  const myTeacher = () => S.d.teachers.find((t) => t.profile_id && t.profile_id === S.user?.id) || null;
   function claimRows(list, actions) {
     return list.map((c) => `<div class="row"><div class="grow"><div class="t">${esc(c.class_name)}</div>
       <div class="s">${esc(fmtDate(c.work_date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${jam(c.hours)} × ${rm(c.rate)}${c.note ? ' · ' + esc(c.note) : ''}</div></div>
-      <div style="text-align:right"><div class="t num">${rm(c.amount)}</div>${c.status === 'dibayar' ? '<span class="badge ok">Dibayar</span>' : '<span class="badge warn">Belum</span>'}</div>
-      ${actions && c.status !== 'dibayar' ? `<button class="icon-btn" data-act="claimDel" data-id="${c.id}" aria-label="Padam tuntutan">${icon('close')}</button>` : ''}</div>`).join('');
+      <div style="text-align:right"><div class="t num"${c.status === 'ditolak' ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${rm(c.amount)}</div>${claimBadge(c.status)}</div>
+      ${actions === 'review' && c.status === 'menunggu' ? `<div class="row-btns"><button class="btn sm" data-act="claimApprove" data-id="${c.id}">Lulus</button><button class="btn danger sm" data-act="claimReject" data-id="${c.id}">Tolak</button></div>` : ''}
+      ${(actions === true && c.status !== 'dibayar') || (actions === 'mine' && c.status === 'menunggu') ? `<button class="icon-btn" data-act="claimDel" data-id="${c.id}" aria-label="Padam tuntutan">${icon('close')}</button>` : ''}</div>`).join('');
   }
   function claimForm() {
     const d = S.claimDraft || {};
@@ -1557,7 +1565,9 @@
   const claimCalc = (d) => Math.round(Number(d.hours || 0) * Number(d.rate || 0) * 100) / 100;
   function claimView() {
     const m = S.claimMonth || (S.claimMonth = monthStart());
-    const list = S.d.claims;
+    const all = S.d.claims;
+    const list = all.filter(countable);
+    const pending = all.filter((c) => c.status === 'menunggu');
     const tot = sum(list, (c) => c.amount), totH = sum(list, (c) => c.hours);
     const unpaid = sum(list.filter((c) => c.status !== 'dibayar'), (c) => c.amount);
     const rates = {};
@@ -1572,8 +1582,9 @@
       const cs = list.filter((c) => c.teacher_id === t.id);
       if (!cs.length) return '';
       const owe = cs.filter((c) => c.status !== 'dibayar');
+      const wait = cs.filter((c) => c.status === 'menunggu').length;
       return `<div class="row"><button class="grow plain" data-act="claimTeacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}</div>
-          <div class="s">${cs.length} sesi · ${jam(sum(cs, (c) => c.hours))}${owe.length ? ` · belum dibayar ${rm(sum(owe, (c) => c.amount))}` : ''}</div></button>
+          <div class="s">${cs.length} sesi · ${jam(sum(cs, (c) => c.hours))}${owe.length ? ` · belum dibayar ${rm(sum(owe, (c) => c.amount))}` : ''}${wait ? ` · ${wait} menunggu kelulusan` : ''}</div>${t.profile_id ? '' : '<div class="s" style="color:var(--gold, #B8860B)">Belum dipautkan kepada akaun log masuk</div>'}</button>
         <div style="text-align:right"><div class="t num">${rm(sum(cs, (c) => c.amount))}</div>${owe.length ? '<span class="badge warn">Belum</span>' : '<span class="badge ok">Selesai</span>'}</div></div>`;
     }).join('');
     return `<div class="page-head"><h1>Tuntutan guru</h1><p class="sub">Bayaran mengikut jam mengajar</p></div>
@@ -1581,6 +1592,9 @@
         <strong>${esc(fmtMonth(m))}</strong>
         <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
       <div class="counts claim-counts"><div><b class="num">${jam(totH)}</b><span>Jumlah jam</span></div><div><b class="num">${rm(tot)}</b><span>Jumlah tuntutan</span></div><div><b class="num" style="color:var(--red)">${rm(unpaid)}</b><span>Belum dibayar</span></div></div>
+      ${pending.length ? `<h2 class="sec-title">Menunggu kelulusan (${pending.length})</h2>
+      <div class="panel">${S.d.teachers.filter((t) => pending.some((c) => c.teacher_id === t.id)).map((t) => `<div class="cls-head" style="padding:10px 0 4px;border:0"><div class="grow"><div class="t" style="font-size:15px">${esc(t.full_name)}</div></div></div>${claimRows(pending.filter((c) => c.teacher_id === t.id), 'review')}`).join('')}</div>
+      <div style="margin:10px 16px 0"><button class="btn block" data-act="claimApproveAll">Lulus semua (${pending.length} tuntutan, ${rm(sum(pending, (c) => c.amount))})</button></div>` : ''}
       <h2 class="sec-title">Kadar bayaran</h2>
       <div class="rate-row">${rateHtml}</div>
       <p class="hint" style="margin:6px 16px 0">Kadar diubah di Pengurusan → Kelas. Tuntutan lama kekal dengan kadar semasa ia direkod.</p>
@@ -1589,13 +1603,49 @@
       <h2 class="sec-title">Ringkasan ${esc(fmtMonth(m))}</h2>
       <div class="panel">${per || empty('Belum ada tuntutan', 'Rekod sesi mengajar di atas.')}</div>`;
   }
+  function myClaimView() {
+    const t = myTeacher();
+    const m = S.claimMonth || (S.claimMonth = monthStart());
+    const head = `<div class="page-head"><h1>Tuntutan saya</h1><p class="sub">Bayaran mengikut jam mengajar</p></div>`;
+    if (!t) return head + empty('Akaun belum dipautkan', 'Minta pentadbir memautkan akaun anda kepada rekod guru di halaman Guru. Selepas itu tekan Muat semula.', '<button class="btn" data-act="reload">Muat semula</button>');
+    const mine = S.d.claims.filter((c) => c.teacher_id === t.id);
+    const ok = mine.filter(countable);
+    const d = S.myClaimDraft || {};
+    pickClass();
+    const hid = d.halaqah_id || S.attHalaqah || '';
+    const h = claimHal(hid);
+    const hours = d.hours ?? (h ? Number(h.session_hours ?? 1) : '');
+    return head + `
+      <div class="month-nav"><button class="icon-btn" data-act="claimMonth" data-n="-1" aria-label="Bulan sebelum">‹</button>
+        <strong>${esc(fmtMonth(m))}</strong>
+        <button class="icon-btn" data-act="claimMonth" data-n="1" aria-label="Bulan seterusnya"${m >= monthStart() ? ' disabled' : ''}>›</button></div>
+      <div class="counts claim-counts"><div><b class="num">${jam(sum(ok, (c) => c.hours))}</b><span>Jumlah jam</span></div>
+        <div><b class="num">${rm(sum(ok, (c) => c.amount))}</b><span>Jumlah tuntutan</span></div>
+        <div><b class="num">${rm(sum(ok.filter((c) => c.status === 'dibayar'), (c) => c.amount))}</b><span>Sudah dibayar</span></div></div>
+      <h2 class="sec-title">Isi borang tuntutan</h2>
+      <form class="panel pad" data-form="myClaim">
+        <div class="two"><label class="f" style="margin-top:0"><span>Tarikh mengajar</span><input name="work_date" type="date" required max="${today()}" min="${addDays(-62)}" value="${esc(d.work_date || today())}"></label>
+        <label class="f" style="margin-top:0"><span>Jumlah jam</span><input name="hours" id="myHours" type="number" inputmode="decimal" min="0.25" max="12" step="0.25" required value="${esc(hours)}"></label></div>
+        <label class="f"><span>Kelas</span><select name="halaqah_id" id="myHal" required><option value="">Pilih kelas</option>${Object.keys(CAT).map((cat) => {
+          const hs = S.d.halaqah.filter((x) => (x.category || 'tahfiz') === cat);
+          return hs.length ? `<optgroup label="${esc(CAT_SHORT[cat])}">${hs.map((x) => `<option value="${x.id}"${hid === x.id ? ' selected' : ''}>${esc(x.name)} (${rm(x.hourly_rate ?? 18)}/jam)</option>`).join('')}</optgroup>` : '';
+        }).join('')}</select></label>
+        <label class="f"><span>Catatan (pilihan)</span><input name="note" maxlength="120" placeholder="Cth: ganti Ustaz Mad"></label>
+        <div class="claim-total">Anggaran tuntutan <b id="myTotal">${rm(claimCalc({ hours, rate: h?.hourly_rate ?? 0 }))}</b></div>
+        <button class="btn block" type="submit">Hantar tuntutan</button>
+        <p class="hint" style="margin-top:8px">Kadar mengikut kelas. Tuntutan akan disemak dan diluluskan oleh pentadbir sebelum dibayar.</p>
+      </form>
+      <h2 class="sec-title">Tuntutan ${esc(fmtMonth(m))} (${mine.length})</h2>
+      <div class="panel">${claimRows(mine, 'mine') || empty('Belum ada tuntutan', 'Isi borang di atas selepas setiap sesi mengajar.')}</div>`;
+  }
+
   function claimTeacherSheet(id) {
     const t = byId(S.d.teachers, id);
     if (!t) return;
-    const cs = S.d.claims.filter((c) => c.teacher_id === id);
-    const owe = cs.filter((c) => c.status !== 'dibayar');
+    const cs = S.d.claims.filter((c) => c.teacher_id === id && countable(c));
+    const owe = cs.filter((c) => c.status === 'belum');
     openSheet(t.full_name, `<p class="s" style="margin:0 0 8px">${esc(fmtMonth(S.claimMonth))} · ${cs.length} sesi · ${jam(sum(cs, (c) => c.hours))}</p>
-      <div class="claim-total big">Jumlah <b>${rm(sum(cs, (c) => c.amount))}</b>${owe.length && owe.length < cs.length ? `<small>Belum dibayar ${rm(sum(owe, (c) => c.amount))}</small>` : ''}</div>
+      <div class="claim-total big">Jumlah <b>${rm(sum(cs, (c) => c.amount))}</b>${owe.length && owe.length < cs.length ? `<small>Diluluskan, belum dibayar ${rm(sum(owe, (c) => c.amount))}</small>` : ''}${cs.some((c) => c.status === 'menunggu') ? '<small>Tuntutan "Menunggu kelulusan" perlu diluluskan dahulu sebelum boleh dibayar.</small>' : ''}</div>
       <div class="panel" style="margin:12px 0">${claimRows(cs, true) || '<p class="hint" style="padding:12px 0">Tiada tuntutan.</p>'}</div>
       <div class="actions">${owe.length ? `<button class="btn" data-act="claimPay" data-id="${id}">Tanda dibayar (${rm(sum(owe, (c) => c.amount))})</button>` : ''}
         ${cs.length ? `<a class="btn wa" target="_blank" rel="noopener" href="${claimSlipLink(t, cs)}">${WA_ICON}Hantar slip WhatsApp</a>` : ''}</div>`, { type: 'claimTeacher', id });
@@ -1622,12 +1672,16 @@
     const n = Number(f.dataset.np || 0);
     for (let i = 0; i < n; i++) {
       d.programs.push({ color: g(`p${i}_color`), icon: g(`p${i}_icon`), badge: g(`p${i}_badge`), title: g(`p${i}_title`), who: g(`p${i}_who`),
-        price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
+        image: g(`p${i}_image`), price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
         features: lines(f.elements[`p${i}_features`]?.value), gift_title: g(`p${i}_gift_title`), gift: g(`p${i}_gift`), button: g(`p${i}_button`),
         wa: (f.elements[`p${i}_wa`]?.value || '').replace(/\r/g, ''), hidden: !!f.elements[`p${i}_hidden`]?.checked });
     }
     const nf = Number(f.dataset.nf || 0);
     for (let i = 0; i < nf; i++) d.faq.push({ q: g(`f${i}_q`), a: g(`f${i}_a`) });
+    d.gallery_title = g('gallery_title');
+    const ng = Number(f.dataset.ng || 0);
+    d.gallery = [];
+    for (let i = 0; i < ng; i++) d.gallery.push({ type: g(`g${i}_type`), url: g(`g${i}_url`), caption: g(`g${i}_caption`) });
     return d;
   }
   function siteView() {
@@ -1637,7 +1691,21 @@
     const sel = (name, label, opts, val) => `<label class="f"><span>${label}</span><select name="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${val === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`;
     const progs = d.programs || [];
     const faq = d.faq || [];
+    const gal = d.gallery || [];
+    const galHtml = gal.map((m, i) => `<div class="gal-item">
+        <div class="gal-media">${m.type === 'youtube' ? (ytId(m.url) ? `<img src="https://i.ytimg.com/vi/${ytId(m.url)}/hqdefault.jpg" alt=""><span class="gal-play">▶</span>` : '<div class="site-img-empty">Link YouTube tidak sah</div>')
+          : m.type === 'video' ? `<video src="${esc(m.url)}" muted playsinline preload="metadata"></video><span class="gal-play">▶</span>` : `<img src="${esc(m.url)}" alt="" loading="lazy">`}</div>
+        <input type="hidden" name="g${i}_type" value="${esc(m.type)}"><input type="hidden" name="g${i}_url" value="${esc(m.url)}">
+        <input name="g${i}_caption" value="${esc(m.caption || '')}" placeholder="Kapsyen (pilihan)" maxlength="80" aria-label="Kapsyen">
+        <div class="gal-btns"><button type="button" class="icon-btn" data-act="galMove" data-i="${i}" data-n="-1" aria-label="Ke kiri"${i === 0 ? ' disabled' : ''}>‹</button>
+          <button type="button" class="icon-btn" data-act="galMove" data-i="${i}" data-n="1" aria-label="Ke kanan"${i === gal.length - 1 ? ' disabled' : ''}>›</button>
+          <button type="button" class="icon-btn danger" data-act="galDel" data-i="${i}" aria-label="Padam">${icon('close')}</button></div></div>`).join('');
     const progHtml = progs.map((p, i) => `<details class="fold site-p"${S.siteOpen === i ? ' open' : ''}><summary>${esc(p.title || 'Program baharu')}${p.hidden ? ' <span class="badge warn">Disembunyikan</span>' : ''}</summary><div class="inner">
+        <div class="site-img">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<div class="site-img-empty">Tiada gambar</div>'}
+          <input type="hidden" name="p${i}_image" value="${esc(p.image || '')}">
+          <div class="site-img-btns"><label class="btn ghost sm">${p.image ? 'Tukar gambar' : '+ Tambah gambar'}<input type="file" accept="image/*" class="site-img-file" data-i="${i}" hidden></label>
+          ${p.image ? `<button type="button" class="btn danger sm" data-act="siteImgDel" data-i="${i}">Buang</button>` : ''}</div>
+          <small class="hint">Gambar dikecilkan secara automatik. Paling sesuai gambar melintang (landskap).</small></div>
         ${inp(`p${i}_title`, 'Nama program', p.title, 'required maxlength="80"')}
         ${inp(`p${i}_who`, 'Untuk siapa / kekerapan', p.who, 'placeholder="Cth: Kanak-kanak 4 hingga 15 tahun · 3 kali seminggu"')}
         <div class="two">${inp(`p${i}_price`, 'Harga', p.price, 'placeholder="Cth: RM50"')}${inp(`p${i}_price_unit`, 'Unit harga', p.price_unit, 'placeholder="Cth: sebulan"')}</div>
@@ -1659,7 +1727,7 @@
       <div class="site-link panel pad"><div class="grow"><div class="s">Link untuk dikongsi</div><b>${SITE_URL.replace('https://', '')}</b></div>
         <div class="actions" style="margin:0"><button class="btn ghost sm" data-act="siteCopy">Salin link</button><a class="btn sm" href="program/" target="_blank" rel="noopener">Lihat halaman</a></div></div>
       ${S.siteDraft ? '<div class="warn-hint" style="margin:12px 16px 0">Ada perubahan yang belum disimpan.</div>' : ''}
-      <form data-form="site" id="siteForm" data-np="${progs.length}" data-nf="${faq.length}">
+      <form data-form="site" id="siteForm" data-np="${progs.length}" data-nf="${faq.length}" data-ng="${gal.length}">
         <h2 class="sec-title">Bahagian atas</h2>
         <div class="panel pad">
           ${inp('tag', 'Label kecil', d.tag)}
@@ -1675,11 +1743,71 @@
         <h2 class="sec-title">Program (${progs.length})</h2>
         <div class="site-progs">${progHtml}</div>
         <div style="margin:10px 16px 0"><button type="button" class="btn ghost block" data-act="siteAddP">+ Tambah program</button></div>
+        <h2 class="sec-title">Galeri gambar &amp; video (${gal.length})</h2>
+        <div class="panel pad">
+          ${inp('gallery_title', 'Tajuk galeri', d.gallery_title ?? 'Suasana pembelajaran di Al Firdaus')}
+          <div class="gal-grid">${galHtml || '<p class="hint">Belum ada gambar atau video. Galeri disembunyikan sehingga ada sekurang-kurangnya satu.</p>'}</div>
+          <div class="gal-add">
+            <label class="btn ghost sm">+ Gambar<input type="file" accept="image/*" multiple class="gal-file" data-kind="image" hidden></label>
+            <label class="btn ghost sm">+ Video pendek (maks 25MB)<input type="file" accept="video/mp4,video/webm,video/quicktime" class="gal-file" data-kind="video" hidden></label>
+            <button type="button" class="btn ghost sm" data-act="galYt">+ Link YouTube</button>
+          </div>
+          <small class="hint">Disyorkan: muat naik video ke YouTube (boleh "Tidak disenaraikan"), kemudian tampal linknya di sini. Video tidak menggunakan kuota simpanan pusat.</small>
+        </div>
         <h2 class="sec-title">Soalan lazim (${faq.length})</h2>
         <div class="panel pad">${faqHtml || '<p class="hint">Tiada soalan.</p>'}<button type="button" class="btn ghost block" data-act="siteAddF" style="margin-top:10px">+ Tambah soalan</button></div>
         <div class="site-save"><button class="btn block" type="submit">Simpan dan terbitkan</button>
           ${S.siteDraft ? '<button type="button" class="btn ghost block" data-act="siteReset" style="margin-top:8px">Batal perubahan</button>' : ''}</div>
       </form>`;
+  }
+  // Kecilkan gambar dalam pelayar (maks 1200px, JPEG) sebelum dimuat naik
+  function shrinkImage(file, max = 1200) {
+    return new Promise((ok, bad) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const r = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? ok(b) : bad(new Error('Gambar tidak dapat diproses.'))), 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Fail ini bukan gambar yang sah.')); };
+      img.src = url;
+    });
+  }
+  const ytId = (u) => { const m = String(u || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : ''; };
+  async function galUpload(input) {
+    const files = [...(input.files || [])]; if (!files.length) return;
+    const kind = input.dataset.kind;
+    const added = [];
+    try {
+      for (const [n, file] of files.slice(0, 12).entries()) {
+        toast(kind === 'video' ? 'Memuat naik video… (mungkin ambil masa)' : `Memuat naik gambar ${n + 1}/${Math.min(files.length, 12)}…`);
+        let blob = file, ext = 'jpg', type = 'image/jpeg';
+        if (kind === 'video') {
+          if (file.size > 25 * 1024 * 1024) throw new Error('Video melebihi 25MB. Pendekkan video atau guna link YouTube.');
+          type = file.type || 'video/mp4'; ext = type.includes('webm') ? 'webm' : type.includes('quicktime') ? 'mov' : 'mp4';
+        } else blob = await shrinkImage(file, 1400);
+        const path = `galeri/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await sb.storage.from('iklan').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false });
+        if (error) throw error;
+        added.push({ type: kind, url: sb.storage.from('iklan').getPublicUrl(path).data.publicUrl, caption: '' });
+      }
+    } catch (e) { fail(e); }
+    if (added.length) { siteEdit((d) => { (d.gallery ||= []).push(...added); }); toast(`${added.length} ${kind === 'video' ? 'video' : 'gambar'} ditambah. Tekan "Simpan dan terbitkan".`); }
+  }
+  async function siteImgUpload(input) {
+    const file = input.files?.[0]; if (!file) return;
+    const i = Number(input.dataset.i);
+    toast('Memuat naik gambar…');
+    try {
+      const blob = await shrinkImage(file);
+      const path = `program/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await sb.storage.from('iklan').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+      if (error) throw error;
+      const url = sb.storage.from('iklan').getPublicUrl(path).data.publicUrl;
+      siteEdit((d) => { d.programs[i].image = url; S.siteOpen = i; });
+      toast('Gambar dimuat naik. Tekan "Simpan dan terbitkan" untuk paparkan.');
+    } catch (e) { fail(e); }
   }
   function siteEdit(fn) {
     const f = $('#siteForm');
@@ -1810,7 +1938,11 @@
     return `<form data-form="teacher"><input type="hidden" name="id" value="${t?.id || ''}">
       <label class="f" style="margin-top:0"><span>Nama penuh</span><input name="full_name" required maxlength="100" value="${esc(t?.full_name)}" autocomplete="off"></label>
       <div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(t?.phone)}"></label>
-      <label class="f"><span>Waktu mula kerja</span><input name="start_time" type="time" required value="${t ? String(t.start_time).slice(0, 5) : '08:00'}"></label></div>
+      <label class="f"><span>Waktu mula kerja</span><input name="start_time" type="time" required value="${t ? String(t.start_time || '08:00').slice(0, 5) : '08:00'}"></label></div>
+      <label class="f"><span>Akaun log masuk (untuk isi tuntutan sendiri)</span><select name="profile_id"><option value="">Belum dipautkan</option>${S.d.profiles
+        .filter((p) => ['ustaz', 'admin'].includes(p.role) && (p.id === t?.profile_id || !S.d.teachers.some((x) => x.profile_id === p.id)))
+        .map((p) => `<option value="${p.id}"${p.id === t?.profile_id ? ' selected' : ''}>${esc(p.full_name || p.email)} (${esc(p.email || '')})</option>`).join('')}</select>
+        <small class="hint">Hanya akaun berperanan Ustaz / ustazah atau Pentadbir disenaraikan.</small></label>
       ${t ? `<label class="check"><input type="checkbox" name="is_active"${t.is_active ? ' checked' : ''}><span>Aktif (boleh mengimbas dan dikira dalam laporan)</span></label>` : ''}
       <button class="btn block" type="submit" style="margin-top:12px">${t ? 'Simpan perubahan' : 'Tambah guru'}</button></form>`;
   }
@@ -1937,14 +2069,35 @@
       if (!confirm('Padam tuntutan ini?')) return;
       if (await run(() => q(sb.from('teacher_claims').delete().eq('id', el.dataset.id)), 'Tuntutan dipadam')) { await refresh('claims'); render(); if (S.sheet?.type === 'claimTeacher') claimTeacherSheet(S.sheet.id); }
     },
+    async claimApprove(el) {
+      if (await run(() => q(sb.from('teacher_claims').update({ status: 'belum', reviewed_at: new Date().toISOString() }).eq('id', el.dataset.id).eq('status', 'menunggu')), 'Tuntutan diluluskan')) { await refresh('claims'); render(); }
+    },
+    async claimReject(el) {
+      if (!confirm('Tolak tuntutan ini?')) return;
+      if (await run(() => q(sb.from('teacher_claims').update({ status: 'ditolak', reviewed_at: new Date().toISOString() }).eq('id', el.dataset.id).eq('status', 'menunggu')), 'Tuntutan ditolak')) { await refresh('claims'); render(); }
+    },
+    async claimApproveAll() {
+      const ids = S.d.claims.filter((c) => c.status === 'menunggu').map((c) => c.id);
+      if (!ids.length || !confirm(`Luluskan ${ids.length} tuntutan?`)) return;
+      if (await run(() => q(sb.from('teacher_claims').update({ status: 'belum', reviewed_at: new Date().toISOString() }).in('id', ids).eq('status', 'menunggu')), `${ids.length} tuntutan diluluskan`)) { await refresh('claims'); render(); }
+    },
     async claimPay(el) {
-      const ids = S.d.claims.filter((c) => c.teacher_id === el.dataset.id && c.status !== 'dibayar').map((c) => c.id);
+      const ids = S.d.claims.filter((c) => c.teacher_id === el.dataset.id && c.status === 'belum').map((c) => c.id);
       if (!ids.length || !confirm(`Tandakan ${ids.length} tuntutan sebagai dibayar?`)) return;
       if (await run(() => q(sb.from('teacher_claims').update({ status: 'dibayar', paid_on: today() }).in('id', ids)), 'Ditandakan dibayar')) { await refresh('claims'); render(); claimTeacherSheet(el.dataset.id); }
     },
     siteAddP() { siteEdit((d) => { d.programs.push(siteBlank()); S.siteOpen = d.programs.length - 1; }); },
     siteDelP(el) { if (!confirm('Padam program ini dari halaman iklan?')) return; siteEdit((d) => { d.programs.splice(Number(el.dataset.i), 1); S.siteOpen = null; }); },
     siteMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.programs.length) return; [d.programs[i], d.programs[j]] = [d.programs[j], d.programs[i]]; S.siteOpen = j; }); },
+    siteImgDel(el) { siteEdit((d) => { d.programs[Number(el.dataset.i)].image = ''; S.siteOpen = Number(el.dataset.i); }); },
+    galYt() {
+      const u = prompt('Tampal link video YouTube (cth: https://youtu.be/...)');
+      if (!u) return;
+      if (!ytId(u)) { toast('Link YouTube tidak sah.', true); return; }
+      siteEdit((d) => { (d.gallery ||= []).push({ type: 'youtube', url: u.trim(), caption: '' }); });
+    },
+    galDel(el) { if (!confirm('Buang item ini daripada galeri?')) return; siteEdit((d) => { d.gallery.splice(Number(el.dataset.i), 1); }); },
+    galMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.gallery.length) return; [d.gallery[i], d.gallery[j]] = [d.gallery[j], d.gallery[i]]; }); },
     siteAddF() { siteEdit((d) => { d.faq.push({ q: '', a: '' }); }); },
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
@@ -2270,6 +2423,17 @@
         S.siteDraft = null; S.siteOpen = null; await refresh('site'); render();
       }
     },
+    async myClaim(f) {
+      const fd = new FormData(f);
+      const args = { p_halaqah: val(fd, 'halaqah_id'), p_date: val(fd, 'work_date'), p_hours: Number(val(fd, 'hours')), p_note: nul(val(fd, 'note')) };
+      if (!args.p_halaqah || !args.p_date || !(args.p_hours > 0)) { toast('Isi tarikh, kelas dan jumlah jam.', true); return; }
+      const h = claimHal(args.p_halaqah);
+      if (await run(() => q(sb.rpc('submit_teacher_claim', args)), `Tuntutan ${rm(claimCalc({ hours: args.p_hours, rate: h?.hourly_rate ?? 0 }))} dihantar untuk kelulusan`)) {
+        S.myClaimDraft = { work_date: args.p_date };
+        const mm = args.p_date.slice(0, 7) + '-01'; if (mm !== S.claimMonth) S.claimMonth = mm;
+        await refresh('claims'); render();
+      }
+    },
     async claim(f) {
       const fd = new FormData(f);
       const h = claimHal(val(fd, 'halaqah_id'));
@@ -2288,7 +2452,7 @@
     async teacher(f) {
       const fd = new FormData(f);
       const id = val(fd, 'id');
-      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), start_time: val(fd, 'start_time') || '08:00' };
+      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), start_time: val(fd, 'start_time') || '08:00', profile_id: nul(val(fd, 'profile_id')) };
       if (!row.full_name) { toast('Isi nama guru.', true); return; }
       if (id) row.is_active = fd.get('is_active') === 'on';
       const ok = await run(() => q(id ? sb.from('teachers').update(row).eq('id', id) : sb.from('teachers').insert(row)), id ? 'Perubahan disimpan' : 'Guru ditambah');
@@ -2325,15 +2489,23 @@
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
+    if (e.target.id === 'myHours') { const hh = claimHal($('#myHal')?.value); $('#myTotal').textContent = rm(claimCalc({ hours: e.target.value, rate: hh?.hourly_rate ?? 0 })); }
     if (e.target.id === 'claimHours' || e.target.id === 'claimRate') $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
   });
   document.addEventListener('change', async (e) => {
+    if (e.target.classList?.contains('site-img-file')) { siteImgUpload(e.target); return; }
+    if (e.target.classList?.contains('gal-file')) { galUpload(e.target); return; }
     if (e.target.id === 'attDate') {
       if (!e.target.value) return;
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
     }
     if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; if (S.attHalaqah) localSet('af_lastClass', S.attHalaqah); render(); }
     if (e.target.id === 'hafHal') { S.hafHal = e.target.value; syncHafStudents(); }
+    if (e.target.id === 'myHal') {
+      const hh = claimHal(e.target.value);
+      if (hh) $('#myHours').value = Number(hh.session_hours ?? 1);
+      $('#myTotal').textContent = rm(claimCalc({ hours: $('#myHours').value, rate: hh?.hourly_rate ?? 0 }));
+    }
     if (e.target.id === 'claimHal') {
       const f = e.target.form, h = claimHal(e.target.value);
       if (h) {
@@ -2378,7 +2550,7 @@
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
-      if (role === 'ustaz') keys.push('teachers');
+      if (role === 'ustaz') keys.push('teachers', 'claims');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();
