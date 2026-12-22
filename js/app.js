@@ -884,6 +884,8 @@
 
   function attendanceView() {
     pickClass();
+    const pendIds = new Set(pendingReads(S.attDate, S.attHalaqah).map((x) => x.id));
+    const readIds = new Set(S.d.hafazan.filter((h) => h.recorded_on === S.attDate).map((h) => h.student_id));
     const date = S.attDate;
     const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
@@ -903,10 +905,14 @@
       })()}
       <div style="margin:12px 16px 0;display:flex;align-items:center;gap:12px"><div class="grow s">${done} daripada ${list.length} direkod</div>
         ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
-      <div class="panel">${list.length ? list.map((s) => `<div class="att"><div class="t">${esc(s.full_name)}</div>
+      ${list.length ? `<div class="search search-scan" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off">
+        ${list.some((x) => hasFace(x.id)) ? '<button class="btn gold" data-act="sscanOpen" title="Imbas muka pelajar">' + icon('user') + 'Imbas</button>' : ''}</div>` : ''}
+      <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan.</p>
+      <div class="panel" id="attList">${list.length ? list.map((s) => `<div class="att" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
         <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${Object.keys(HADIR).map((k) =>
           `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR[k]}</button>`).join('')}</div></div>`).join('')
-        : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>`;
+        : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>
+      <p class="hint" id="attNone" style="margin:10px 16px 0" hidden>Tiada pelajar dengan nama itu dalam senarai ini.</p>`;
   }
 
   function hafHalOf() {
@@ -2642,6 +2648,7 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
+    if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) n++; }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
     if (e.target.id === 'myHours') { const hh = claimHal($('#myHal')?.value); $('#myTotal').textContent = rm(claimCalc({ hours: e.target.value, rate: hh?.hourly_rate ?? 0 })); }

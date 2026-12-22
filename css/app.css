@@ -1004,3 +1004,7 @@ body.dark .remind-card { background: var(--gold1); border-color: #5A4A20; color:
 @keyframes remindPulse { 50% { box-shadow: 0 0 0 4px rgba(227,179,65,.25); } }
 @media (min-width: 900px) { .sshell main.wide .myatt, .sshell main.wide .remind-card { margin-left: 0; margin-right: 0; width: 100%; } .myatt-wrap { margin-bottom: 16px; } }
 @media (prefers-reduced-motion: reduce) { .remind-card { animation: none; } }
+.att-name{all:unset;cursor:pointer;display:block;text-align:left;font:inherit;font-weight:600;color:inherit;line-height:1.35}
+.att-name:hover,.att-name:focus-visible{color:var(--gold,#e9c46a);text-decoration:underline;text-underline-offset:3px}
+.att-name .badge{margin-left:6px;vertical-align:middle;font-size:11px}
+.att[hidden]{display:none!important}
