@@ -528,7 +528,10 @@ label.check input { width: 22px; height: 22px; min-height: 0; accent-color: var(
 .ann { border-left: 3px solid var(--gold2); padding-left: 12px !important; margin-left: -4px; }
 
 /* Elakkan halaman melebar di telefon (yang menolak menu bawah keluar skrin) */
-html, body { max-width: 100%; overflow-x: hidden; }
+/* Elak halaman melebar ke tepi tanpa menjadikan body bekas tatal (yang menyekat roda tetikus) */
+html { max-width: 100%; overflow-x: hidden; }
+body { max-width: 100%; }
+@supports (overflow-x: clip) { html { overflow-x: clip; } body { overflow-x: clip; } }
 #view { min-width: 0; }
 
 @media (max-width: 899px) { .tab[aria-current="page"]::before { display: none; } }
