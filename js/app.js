@@ -1622,16 +1622,12 @@
     const n = Number(f.dataset.np || 0);
     for (let i = 0; i < n; i++) {
       d.programs.push({ color: g(`p${i}_color`), icon: g(`p${i}_icon`), badge: g(`p${i}_badge`), title: g(`p${i}_title`), who: g(`p${i}_who`),
-        image: g(`p${i}_image`), price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
+        price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
         features: lines(f.elements[`p${i}_features`]?.value), gift_title: g(`p${i}_gift_title`), gift: g(`p${i}_gift`), button: g(`p${i}_button`),
         wa: (f.elements[`p${i}_wa`]?.value || '').replace(/\r/g, ''), hidden: !!f.elements[`p${i}_hidden`]?.checked });
     }
     const nf = Number(f.dataset.nf || 0);
     for (let i = 0; i < nf; i++) d.faq.push({ q: g(`f${i}_q`), a: g(`f${i}_a`) });
-    d.gallery_title = g('gallery_title');
-    const ng = Number(f.dataset.ng || 0);
-    d.gallery = [];
-    for (let i = 0; i < ng; i++) d.gallery.push({ type: g(`g${i}_type`), url: g(`g${i}_url`), caption: g(`g${i}_caption`) });
     return d;
   }
   function siteView() {
@@ -1641,21 +1637,7 @@
     const sel = (name, label, opts, val) => `<label class="f"><span>${label}</span><select name="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${val === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`;
     const progs = d.programs || [];
     const faq = d.faq || [];
-    const gal = d.gallery || [];
-    const galHtml = gal.map((m, i) => `<div class="gal-item">
-        <div class="gal-media">${m.type === 'youtube' ? (ytId(m.url) ? `<img src="https://i.ytimg.com/vi/${ytId(m.url)}/hqdefault.jpg" alt=""><span class="gal-play">▶</span>` : '<div class="site-img-empty">Link YouTube tidak sah</div>')
-          : m.type === 'video' ? `<video src="${esc(m.url)}" muted playsinline preload="metadata"></video><span class="gal-play">▶</span>` : `<img src="${esc(m.url)}" alt="" loading="lazy">`}</div>
-        <input type="hidden" name="g${i}_type" value="${esc(m.type)}"><input type="hidden" name="g${i}_url" value="${esc(m.url)}">
-        <input name="g${i}_caption" value="${esc(m.caption || '')}" placeholder="Kapsyen (pilihan)" maxlength="80" aria-label="Kapsyen">
-        <div class="gal-btns"><button type="button" class="icon-btn" data-act="galMove" data-i="${i}" data-n="-1" aria-label="Ke kiri"${i === 0 ? ' disabled' : ''}>‹</button>
-          <button type="button" class="icon-btn" data-act="galMove" data-i="${i}" data-n="1" aria-label="Ke kanan"${i === gal.length - 1 ? ' disabled' : ''}>›</button>
-          <button type="button" class="icon-btn danger" data-act="galDel" data-i="${i}" aria-label="Padam">${icon('close')}</button></div></div>`).join('');
     const progHtml = progs.map((p, i) => `<details class="fold site-p"${S.siteOpen === i ? ' open' : ''}><summary>${esc(p.title || 'Program baharu')}${p.hidden ? ' <span class="badge warn">Disembunyikan</span>' : ''}</summary><div class="inner">
-        <div class="site-img">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<div class="site-img-empty">Tiada gambar</div>'}
-          <input type="hidden" name="p${i}_image" value="${esc(p.image || '')}">
-          <div class="site-img-btns"><label class="btn ghost sm">${p.image ? 'Tukar gambar' : '+ Tambah gambar'}<input type="file" accept="image/*" class="site-img-file" data-i="${i}" hidden></label>
-          ${p.image ? `<button type="button" class="btn danger sm" data-act="siteImgDel" data-i="${i}">Buang</button>` : ''}</div>
-          <small class="hint">Gambar dikecilkan secara automatik. Paling sesuai gambar melintang (landskap).</small></div>
         ${inp(`p${i}_title`, 'Nama program', p.title, 'required maxlength="80"')}
         ${inp(`p${i}_who`, 'Untuk siapa / kekerapan', p.who, 'placeholder="Cth: Kanak-kanak 4 hingga 15 tahun · 3 kali seminggu"')}
         <div class="two">${inp(`p${i}_price`, 'Harga', p.price, 'placeholder="Cth: RM50"')}${inp(`p${i}_price_unit`, 'Unit harga', p.price_unit, 'placeholder="Cth: sebulan"')}</div>
@@ -1677,7 +1659,7 @@
       <div class="site-link panel pad"><div class="grow"><div class="s">Link untuk dikongsi</div><b>${SITE_URL.replace('https://', '')}</b></div>
         <div class="actions" style="margin:0"><button class="btn ghost sm" data-act="siteCopy">Salin link</button><a class="btn sm" href="program/" target="_blank" rel="noopener">Lihat halaman</a></div></div>
       ${S.siteDraft ? '<div class="warn-hint" style="margin:12px 16px 0">Ada perubahan yang belum disimpan.</div>' : ''}
-      <form data-form="site" id="siteForm" data-np="${progs.length}" data-nf="${faq.length}" data-ng="${gal.length}">
+      <form data-form="site" id="siteForm" data-np="${progs.length}" data-nf="${faq.length}">
         <h2 class="sec-title">Bahagian atas</h2>
         <div class="panel pad">
           ${inp('tag', 'Label kecil', d.tag)}
@@ -1693,71 +1675,11 @@
         <h2 class="sec-title">Program (${progs.length})</h2>
         <div class="site-progs">${progHtml}</div>
         <div style="margin:10px 16px 0"><button type="button" class="btn ghost block" data-act="siteAddP">+ Tambah program</button></div>
-        <h2 class="sec-title">Galeri gambar &amp; video (${gal.length})</h2>
-        <div class="panel pad">
-          ${inp('gallery_title', 'Tajuk galeri', d.gallery_title ?? 'Suasana pembelajaran di Al Firdaus')}
-          <div class="gal-grid">${galHtml || '<p class="hint">Belum ada gambar atau video. Galeri disembunyikan sehingga ada sekurang-kurangnya satu.</p>'}</div>
-          <div class="gal-add">
-            <label class="btn ghost sm">+ Gambar<input type="file" accept="image/*" multiple class="gal-file" data-kind="image" hidden></label>
-            <label class="btn ghost sm">+ Video pendek (maks 25MB)<input type="file" accept="video/mp4,video/webm,video/quicktime" class="gal-file" data-kind="video" hidden></label>
-            <button type="button" class="btn ghost sm" data-act="galYt">+ Link YouTube</button>
-          </div>
-          <small class="hint">Disyorkan: muat naik video ke YouTube (boleh "Tidak disenaraikan"), kemudian tampal linknya di sini. Video tidak menggunakan kuota simpanan pusat.</small>
-        </div>
         <h2 class="sec-title">Soalan lazim (${faq.length})</h2>
         <div class="panel pad">${faqHtml || '<p class="hint">Tiada soalan.</p>'}<button type="button" class="btn ghost block" data-act="siteAddF" style="margin-top:10px">+ Tambah soalan</button></div>
         <div class="site-save"><button class="btn block" type="submit">Simpan dan terbitkan</button>
           ${S.siteDraft ? '<button type="button" class="btn ghost block" data-act="siteReset" style="margin-top:8px">Batal perubahan</button>' : ''}</div>
       </form>`;
-  }
-  // Kecilkan gambar dalam pelayar (maks 1200px, JPEG) sebelum dimuat naik
-  function shrinkImage(file, max = 1200) {
-    return new Promise((ok, bad) => {
-      const img = new Image(); const url = URL.createObjectURL(file);
-      img.onload = () => {
-        const r = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        c.toBlob((b) => (b ? ok(b) : bad(new Error('Gambar tidak dapat diproses.'))), 'image/jpeg', 0.82);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Fail ini bukan gambar yang sah.')); };
-      img.src = url;
-    });
-  }
-  const ytId = (u) => { const m = String(u || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : ''; };
-  async function galUpload(input) {
-    const files = [...(input.files || [])]; if (!files.length) return;
-    const kind = input.dataset.kind;
-    const added = [];
-    try {
-      for (const [n, file] of files.slice(0, 12).entries()) {
-        toast(kind === 'video' ? 'Memuat naik video… (mungkin ambil masa)' : `Memuat naik gambar ${n + 1}/${Math.min(files.length, 12)}…`);
-        let blob = file, ext = 'jpg', type = 'image/jpeg';
-        if (kind === 'video') {
-          if (file.size > 25 * 1024 * 1024) throw new Error('Video melebihi 25MB. Pendekkan video atau guna link YouTube.');
-          type = file.type || 'video/mp4'; ext = type.includes('webm') ? 'webm' : type.includes('quicktime') ? 'mov' : 'mp4';
-        } else blob = await shrinkImage(file, 1400);
-        const path = `galeri/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-        const { error } = await sb.storage.from('iklan').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false });
-        if (error) throw error;
-        added.push({ type: kind, url: sb.storage.from('iklan').getPublicUrl(path).data.publicUrl, caption: '' });
-      }
-    } catch (e) { fail(e); }
-    if (added.length) { siteEdit((d) => { (d.gallery ||= []).push(...added); }); toast(`${added.length} ${kind === 'video' ? 'video' : 'gambar'} ditambah. Tekan "Simpan dan terbitkan".`); }
-  }
-  async function siteImgUpload(input) {
-    const file = input.files?.[0]; if (!file) return;
-    const i = Number(input.dataset.i);
-    toast('Memuat naik gambar…');
-    try {
-      const blob = await shrinkImage(file);
-      const path = `program/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const { error } = await sb.storage.from('iklan').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
-      if (error) throw error;
-      const url = sb.storage.from('iklan').getPublicUrl(path).data.publicUrl;
-      siteEdit((d) => { d.programs[i].image = url; S.siteOpen = i; });
-      toast('Gambar dimuat naik. Tekan "Simpan dan terbitkan" untuk paparkan.');
-    } catch (e) { fail(e); }
   }
   function siteEdit(fn) {
     const f = $('#siteForm');
@@ -2023,15 +1945,6 @@
     siteAddP() { siteEdit((d) => { d.programs.push(siteBlank()); S.siteOpen = d.programs.length - 1; }); },
     siteDelP(el) { if (!confirm('Padam program ini dari halaman iklan?')) return; siteEdit((d) => { d.programs.splice(Number(el.dataset.i), 1); S.siteOpen = null; }); },
     siteMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.programs.length) return; [d.programs[i], d.programs[j]] = [d.programs[j], d.programs[i]]; S.siteOpen = j; }); },
-    siteImgDel(el) { siteEdit((d) => { d.programs[Number(el.dataset.i)].image = ''; S.siteOpen = Number(el.dataset.i); }); },
-    galYt() {
-      const u = prompt('Tampal link video YouTube (cth: https://youtu.be/...)');
-      if (!u) return;
-      if (!ytId(u)) { toast('Link YouTube tidak sah.', true); return; }
-      siteEdit((d) => { (d.gallery ||= []).push({ type: 'youtube', url: u.trim(), caption: '' }); });
-    },
-    galDel(el) { if (!confirm('Buang item ini daripada galeri?')) return; siteEdit((d) => { d.gallery.splice(Number(el.dataset.i), 1); }); },
-    galMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.gallery.length) return; [d.gallery[i], d.gallery[j]] = [d.gallery[j], d.gallery[i]]; }); },
     siteAddF() { siteEdit((d) => { d.faq.push({ q: '', a: '' }); }); },
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
@@ -2415,8 +2328,6 @@
     if (e.target.id === 'claimHours' || e.target.id === 'claimRate') $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
   });
   document.addEventListener('change', async (e) => {
-    if (e.target.classList?.contains('site-img-file')) { siteImgUpload(e.target); return; }
-    if (e.target.classList?.contains('gal-file')) { galUpload(e.target); return; }
     if (e.target.id === 'attDate') {
       if (!e.target.value) return;
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
