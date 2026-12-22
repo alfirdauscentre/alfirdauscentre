@@ -105,7 +105,7 @@
     user: null, profile: null, loading: true, error: '',
     authMode: 'in', notice: '',
     tab: 'home', rekod: 'hadir', childId: null,
-    month: monthStart(), attDate: today(), attHalaqah: '', search: '',
+    month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
     d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [] }
   };
@@ -720,8 +720,8 @@
           <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
         ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
-        ${unpaid.length ? `<h2 class="sec-title">Belum dijelaskan</h2><div class="panel">${unpaid.map(row).join('')}</div>` : ''}
-        ${paid.length ? `<h2 class="sec-title">Telah dibayar</h2><div class="panel">${paid.map(row).join('')}</div>` : ''}
+        ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
+        <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
     },
 
@@ -746,9 +746,9 @@
           </form>
           ${S.d.ann.length ? `<div class="panel" style="margin:16px 0 0">${S.d.ann.map((a) => `<div class="ann"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${fmtDate(localDay(a.created_at))}</div></div><button class="btn danger sm" data-act="annDel" data-id="${a.id}">Padam</button></div><div class="body">${esc(a.body)}</div></div>`).join('')}</div>` : ''}
         </div>`; },
-    kelas() { return `<div class="page-head"><h1>Kelas</h1><p class="sub">${S.d.halaqah.length} kelas</p></div><div class="panel pad">
-          ${halaqahForm(null)}
-          ${S.d.halaqah.length ? `<div class="panel" style="margin:16px 0 0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div><div class="s">Bayaran guru ${rm(h.hourly_rate ?? 18)} sejam, ${Number(h.session_hours ?? 1)} jam setiap sesi</div></div><button class="btn ghost sm" data-act="halEdit" data-id="${h.id}">Ubah</button></div>`).join('')}</div>` : ''}
+    kelas() { return `<div class="page-head"><h1>Kelas</h1><p class="sub">${S.d.halaqah.length} kelas</p></div>
+          <details class="fold"><summary>+ Tambah kelas baharu</summary><div class="inner">${halaqahForm(null)}</div></details><div class="panel pad">
+          ${S.d.halaqah.length ? `<div class="panel" style="margin:0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div><div class="s">Bayaran guru ${rm(h.hourly_rate ?? 18)} sejam, ${Number(h.session_hours ?? 1)} jam setiap sesi</div></div><button class="btn ghost sm" data-act="halEdit" data-id="${h.id}">Ubah</button></div>`).join('')}</div>` : ''}
         </div>`; },
     ibubapa() {
       const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
@@ -765,7 +765,7 @@
             ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
               : `<select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</div>`).join('')}</div>
         </div>`; },
-    akaun() { return `<div class="page-head"><h1>Akaun saya</h1></div>${accountBlock()}`; }
+    akaun() { return `<div class="page-head"><h1>Akaun saya</h1></div>${accountBlock(true)}`; }
   };
 
   ADMIN_VIEWS.guru = () => guruView();
@@ -838,14 +838,46 @@
     return groups + (none.length ? `<details class="cls-sec"${S.stuOpen?.none ? ' open' : ''} data-hid="none"><summary><i class="dot"></i><span class="grow"><b>Tiada kelas</b><small>Belum ditetapkan kelas</small></span><span class="badge warn">${none.length}</span></summary>${none.map((s) => stuRow(s)).join('')}</details>` : '');
   }
 
+  /* Jadual kelas: kenal pasti kelas hari ini dan kelas yang sedang berjalan */
+  const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+  const dayName = (d) => HARI[parseDate(d).getDay()];
+  const onDay = (h, d) => new RegExp(`\\b${dayName(d)}\\b`, 'i').test(h.schedule || '');
+  function slotOf(h) {
+    const m = String(h.schedule || '').match(/(\d{1,2})[.:](\d{2})\s*(pagi|petang|malam|tengah hari)?\s*[-–]\s*(\d{1,2})[.:](\d{2})\s*(pagi|petang|malam|tengah hari)?/i);
+    if (!m) return null;
+    const conv = (hh, mm, per) => { let x = Number(hh); per = (per || '').toLowerCase(); if ((per === 'petang' || per === 'malam') && x < 12) x += 12; return x * 60 + Number(mm); };
+    return { start: conv(m[1], m[2], m[3] || m[6]), end: conv(m[4], m[5], m[6] || m[3]) };
+  }
+  const nowMin = () => { const [hh, mm] = klHM(Date.now()).split(':').map(Number); return hh * 60 + mm; };
+  const todayClasses = (d = today()) => S.d.halaqah.filter((h) => onDay(h, d)).sort((a, b) => (slotOf(a)?.start ?? 9999) - (slotOf(b)?.start ?? 9999));
+  function currentClass() {
+    const n = nowMin();
+    return todayClasses().find((h) => { const sl = slotOf(h); return sl && n >= sl.start - 30 && n <= sl.end + 15; }) || null;
+  }
+  function pickClass() {
+    if (S.attHalaqah !== null && S.attHalaqah !== undefined) return;
+    const cur = currentClass();
+    const last = localGet('af_lastClass');
+    S.attHalaqah = cur ? cur.id : (last && byId(S.d.halaqah, last) ? last : '');
+  }
+  function todayChips(d, curId, act) {
+    const hs = todayClasses(d);
+    if (!hs.length) return '';
+    const now = d === today() ? currentClass()?.id : null;
+    return `<div class="today-cls"><span class="tc-lbl">Kelas ${d === today() ? 'hari ini' : dayName(d)}</span><div class="cf-row">${hs.map((h) =>
+      `<button class="chip" data-act="${act}" data-v="${h.id}" aria-pressed="${curId === h.id}">${now === h.id ? '<i class="dot dot-live"></i>' : ''}${esc(h.name.replace(/^Al Firdaus /, 'AF'))}</button>`).join('')}</div></div>`;
+  }
+
   function attendanceView() {
+    pickClass();
     const date = S.attDate;
     const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
     const done = list.filter((s) => rec.has(s.id)).length;
     return `<div style="margin:12px 16px 0" class="two">
         <label class="f" style="margin:0"><span>Tarikh</span><input type="date" id="attDate" value="${date}" max="${today()}"></label>
-        <label class="f" style="margin:0"><span>Kelas</span><select id="attHal"><option value="">Semua</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
+        <label class="f" style="margin:0"><span>Kelas</span><select id="attHal"><option value="">Semua kelas</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
+      ${todayChips(date, S.attHalaqah, 'attPick')}
       ${(() => {
         const nf = list.filter((x) => hasFace(x.id)).length;
         return `<div class="scan-card"><div class="grow"><b>${icon('user')}Imbas muka, kehadiran automatik</b>
@@ -862,6 +894,21 @@
         : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>`;
   }
 
+  function hafHalOf() {
+    if (S.hafHal === undefined) { pickClass(); S.hafHal = S.attHalaqah || ''; }
+    return S.hafHal;
+  }
+  function hafStudentOpts() {
+    const hid = hafHalOf();
+    const list = S.d.students.filter((s) => s.status === 'aktif' && (!hid || inClass(s, hid))).sort((a, b) => a.full_name.localeCompare(b.full_name));
+    return `<option value="">Pilih pelajar (${list.length})</option>` + list.map((s) => {
+      const st = attOn(s.id, today());
+      const tag = st === 'tidak_hadir' ? ' (tidak hadir)' : st === 'sakit' ? ' (sakit)' : st === 'hadir' || st === 'lewat' ? ' ✓' : '';
+      return `<option value="${esc(s.id)}"${s.id === S.lastStudent ? ' selected' : ''}>${esc(s.full_name + tag)}</option>`;
+    }).join('');
+  }
+  function syncHafStudents() { const el = $('#hafStudent'); if (el) { el.innerHTML = hafStudentOpts(); el.dispatchEvent(new Event('change', { bubbles: true })); } }
+
   function hafazanForm() {
     const aktif = S.d.students.filter((s) => s.status === 'aktif');
     if (!aktif.length) return empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar dahulu.');
@@ -874,11 +921,8 @@
         </div>
         <input type="hidden" name="category" value="${cat}">
         <p class="hint" style="margin-top:8px">${CAT[cat]}</p>
-        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required><option value="">Pilih pelajar</option>${aktif.map((s) => {
-          const st = attOn(s.id, today());
-          const tag = st === 'tidak_hadir' ? ' (tidak hadir)' : st === 'sakit' ? ' (sakit)' : '';
-          return `<option value="${esc(s.id)}"${s.id === S.lastStudent ? ' selected' : ''}>${esc(s.full_name + tag)}</option>`;
-        }).join('')}</select></label>
+        <label class="f"><span>Kelas</span><select id="hafHal"><option value="">Semua kelas</option>${optList(S.d.halaqah, hafHalOf())}</select></label>
+        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required>${hafStudentOpts()}</select></label>
         <p class="hint warn-hint" id="hafAbsent" hidden></p>
         <div>
           <label class="f"><span>Pengajar</span>${guru.length
@@ -1145,9 +1189,9 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 
-  function accountBlock() {
+  function accountBlock(open) {
     const p = S.profile || {};
-    return `<details class="fold"><summary>Akaun saya</summary><div class="inner">
+    return `<details class="fold"${open ? ' open' : ''}><summary>Akaun saya</summary><div class="inner">
         <form data-form="profile">
           <label class="f" style="margin-top:0"><span>Nama</span><input name="full_name" required value="${esc(p.full_name)}" autocomplete="name"></label>
           <label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(p.phone)}" autocomplete="tel"></label>
@@ -1669,6 +1713,15 @@
       <div class="actions"><button class="btn danger" data-act="parentDel" data-id="${id}">Padam akaun ibu bapa</button></div>`, { type: 'parent', id });
   }
 
+  function feeLists(unpaid, paid, row) {
+    const t = (S.feeSearch || '').trim().toLowerCase();
+    const m = (f) => !t || stuName(f.student_id).toLowerCase().includes(t);
+    const u = unpaid.filter(m), pd = paid.filter(m);
+    return `${u.length ? `<h2 class="sec-title">Belum dijelaskan (${u.length})</h2><div class="panel">${u.map(row).join('')}</div>` : ''}
+      ${pd.length ? `<h2 class="sec-title">Telah dibayar (${pd.length})</h2><div class="panel">${pd.map(row).join('')}</div>` : ''}
+      ${t && !u.length && !pd.length ? empty('Tiada padanan', `Tiada yuran untuk “${S.feeSearch}”.`) : ''}`;
+  }
+
   function guruView() {
     const day = S.guruDate || (S.guruDate = klDay());
     const todayKL = klDay();
@@ -1693,7 +1746,7 @@
     const tlist = S.d.teachers.map((t) => {
       const n = faceN(t.id);
       return `<div class="row"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
-        <div class="s">Mula ${String(t.start_time).slice(0, 5)}, ${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div></button>
+        <div class="s">Mula ${String(t.start_time || '08:00').slice(0, 5)}, ${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div></button>
         <button class="btn ${n ? 'ghost' : ''} sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula' : 'Daftar muka'}</button></div>`;
     }).join('');
     return `<div class="page-head"><button class="back" data-act="tab" data-tab="more">‹ Lagi</button><h1>Kehadiran guru</h1></div>
@@ -1854,12 +1907,13 @@
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
     async siteCopy() { try { await navigator.clipboard.writeText(SITE_URL); toast('Link disalin'); } catch { prompt('Salin link ini:', SITE_URL); } },
+    attPick(el) { S.attHalaqah = el.dataset.v; localSet('af_lastClass', S.attHalaqah); render(); },
     stuClass(el) { S.stuClass = el.dataset.v; render(); },
     dashK(el) { S.dashK = el.dataset.k; render(); },
     dashC(el) { S.dashC = el.dataset.k; render(); },
     navOpen() { S.navOpen = true; $('.sshell')?.classList.add('nav-open'); },
     navClose() { S.navOpen = false; $('.sshell')?.classList.remove('nav-open'); },
-    classAtt(el) { S.tab = 'rekod'; S.rekod = 'hadir'; S.attHalaqah = el.dataset.id; render(); window.scrollTo(0, 0); },
+    classAtt(el) { S.tab = 'rekod'; S.rekod = 'hadir'; S.attHalaqah = el.dataset.id; localSet('af_lastClass', el.dataset.id); render(); window.scrollTo(0, 0); },
     async reload() { await bootData(); },
     async logout() {
       if (isKiosk() && !confirm('Log keluar peranti kiosk ini?')) return;
@@ -2208,6 +2262,7 @@
     if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
   }, true);
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
@@ -2218,7 +2273,8 @@
       if (!e.target.value) return;
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
     }
-    if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; render(); }
+    if (e.target.id === 'attHal') { S.attHalaqah = e.target.value; if (S.attHalaqah) localSet('af_lastClass', S.attHalaqah); render(); }
+    if (e.target.id === 'hafHal') { S.hafHal = e.target.value; syncHafStudents(); }
     if (e.target.id === 'claimHal') {
       const f = e.target.form, h = claimHal(e.target.value);
       if (h) {

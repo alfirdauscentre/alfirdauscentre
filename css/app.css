@@ -925,3 +925,9 @@ body.dark .cls-filter .chip.warn { border-color: #5A4A20; }
 .sscan .ss-body { flex: 1; align-content: center; }
 .k-cam.rear video { transform: none; }
 .row-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.today-cls { margin: 10px 16px 0; display: grid; gap: 4px; }
+.tc-lbl { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.today-cls .chip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.today-cls .chip .dot { margin: 0; }
+.today-cls .chip[aria-pressed="true"] { background: var(--g8); color: #fff; border-color: var(--g8); }
+body.dark .today-cls .chip[aria-pressed="true"] { background: rgba(227,179,65,.16); border-color: rgba(227,179,65,.45); color: #F6D98A; }
