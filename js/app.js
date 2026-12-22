@@ -107,7 +107,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {} }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -150,6 +150,7 @@
       const m = S.claimMonth || monthStart();
       S.d.claims = await q(sb.from('teacher_claims').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)).order('work_date', { ascending: false }).order('created_at', { ascending: false }));
     },
+    tetapan: async () => { const r = await q(sb.from('site_content').select('data').eq('key', 'tetapan').maybeSingle()); S.d.tetapan = r?.data || {}; },
     site: async () => { const r = await q(sb.from('site_content').select('data,updated_at').eq('key', 'program').maybeSingle()); S.d.site = r?.data || null; S.siteAt = r?.updated_at || null; },
     tattToday: async () => { S.d.tattToday = await q(sb.from('teacher_attendance').select('*').eq('work_date', klDay())); },
     ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
@@ -709,7 +710,8 @@
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
       const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-        <div class="s">${isMonthly(f) ? '' : 'Yuran pendaftaran, '}${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>
+        <div class="s">${isMonthly(f) ? '' : 'Yuran pendaftaran, '}${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
+        ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         ${f.status === 'dibayar'
           ? `<button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
@@ -720,6 +722,9 @@
           <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
         ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
+        <div class="pay-card"><div class="grow"><b>${icon('coin')}Bayaran online (ToyyibPay FPX)</b>
+          <small>${onlinePay() ? `Aktif. Ibu bapa boleh bayar dari portal dan yuran ditanda secara automatik.${paid.filter((f) => f.paid_via === 'online').length ? ` ${paid.filter((f) => f.paid_via === 'online').length} bayaran online bulan ini.` : ''}` : 'Tidak aktif. Ibu bapa diminta menghubungi pusat untuk membayar.'}</small></div>
+          <button class="btn ${onlinePay() ? 'ghost' : ''} sm" data-act="onlineToggle">${onlinePay() ? 'Matikan' : 'Hidupkan'}</button></div>
         ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
@@ -1128,7 +1133,8 @@
           : `<div class="panel">${empty('Belum ada rekod bacaan', 'Rekod daripada pengajar akan dipaparkan di sini.')}</div>`}
         ${showJuz ? `<h2 class="sec-title fancy">Peta juzuk${now.length ? ` (sedang: juzuk ${now.join(', ')})` : ''}</h2><div class="panel pad">${juzGrid(c.id, false)}</div>` : ''}
         ${owed ? `<div class="fee-hero owe" style="margin-top:14px"><div class="lbl">Yuran belum dijelaskan</div><div class="amt">${rm(owed)}</div>
-          <a class="btn wa block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}Hubungi pusat untuk bayaran</a></div>` : ''}
+          ${onlinePay() ? `<button class="btn block pay-btn" style="margin-top:12px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}Bayar online ${rm(owed)}</button>`
+            : `<a class="btn wa block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}Hubungi pusat untuk bayaran</a>`}</div>` : ''}
         <h2 class="sec-title fancy">Pengumuman</h2>${annList(2)}`;
     },
 
@@ -1168,12 +1174,15 @@
         <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
           <div class="lbl">${owed ? 'Belum dijelaskan' : 'Status yuran'}</div>
           <div class="amt">${owed ? rm(owed) : 'Tiada tunggakan'}</div>
-          <div class="fee-msg">${owed ? 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.' : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
-          ${owed ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
+          <div class="fee-msg">${owed ? (onlinePay() ? 'Bayar terus melalui perbankan online (FPX). Status yuran dikemas kini secara automatik sebaik bayaran berjaya.' : 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.') : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
+          ${owed && onlinePay() ? `<button class="btn block pay-btn" style="margin-top:14px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}Bayar semua online ${rm(owed)}</button>
+            <p class="pay-note">Perbankan online (FPX) melalui ToyyibPay. Tiada caj tambahan.</p>` : ''}
+          ${owed && !onlinePay() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
         </div>
         <h2 class="sec-title fancy">Sejarah yuran</h2>
         <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-          <span class="badge ${f.status === 'dibayar' ? 'ok' : 'bad'}">${f.status === 'dibayar' ? 'Dibayar' : 'Belum bayar'}</span></div>`).join('')
+          ${f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span>`
+            : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
 
@@ -1613,7 +1622,7 @@
     const n = Number(f.dataset.np || 0);
     for (let i = 0; i < n; i++) {
       d.programs.push({ color: g(`p${i}_color`), icon: g(`p${i}_icon`), badge: g(`p${i}_badge`), title: g(`p${i}_title`), who: g(`p${i}_who`),
-        price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
+        image: g(`p${i}_image`), price: g(`p${i}_price`), price_unit: g(`p${i}_price_unit`), price_note: g(`p${i}_price_note`), schedule: lines(f.elements[`p${i}_schedule`]?.value),
         features: lines(f.elements[`p${i}_features`]?.value), gift_title: g(`p${i}_gift_title`), gift: g(`p${i}_gift`), button: g(`p${i}_button`),
         wa: (f.elements[`p${i}_wa`]?.value || '').replace(/\r/g, ''), hidden: !!f.elements[`p${i}_hidden`]?.checked });
     }
@@ -1629,6 +1638,11 @@
     const progs = d.programs || [];
     const faq = d.faq || [];
     const progHtml = progs.map((p, i) => `<details class="fold site-p"${S.siteOpen === i ? ' open' : ''}><summary>${esc(p.title || 'Program baharu')}${p.hidden ? ' <span class="badge warn">Disembunyikan</span>' : ''}</summary><div class="inner">
+        <div class="site-img">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<div class="site-img-empty">Tiada gambar</div>'}
+          <input type="hidden" name="p${i}_image" value="${esc(p.image || '')}">
+          <div class="site-img-btns"><label class="btn ghost sm">${p.image ? 'Tukar gambar' : '+ Tambah gambar'}<input type="file" accept="image/*" class="site-img-file" data-i="${i}" hidden></label>
+          ${p.image ? `<button type="button" class="btn danger sm" data-act="siteImgDel" data-i="${i}">Buang</button>` : ''}</div>
+          <small class="hint">Gambar dikecilkan secara automatik. Paling sesuai gambar melintang (landskap).</small></div>
         ${inp(`p${i}_title`, 'Nama program', p.title, 'required maxlength="80"')}
         ${inp(`p${i}_who`, 'Untuk siapa / kekerapan', p.who, 'placeholder="Cth: Kanak-kanak 4 hingga 15 tahun · 3 kali seminggu"')}
         <div class="two">${inp(`p${i}_price`, 'Harga', p.price, 'placeholder="Cth: RM50"')}${inp(`p${i}_price_unit`, 'Unit harga', p.price_unit, 'placeholder="Cth: sebulan"')}</div>
@@ -1671,6 +1685,34 @@
         <div class="site-save"><button class="btn block" type="submit">Simpan dan terbitkan</button>
           ${S.siteDraft ? '<button type="button" class="btn ghost block" data-act="siteReset" style="margin-top:8px">Batal perubahan</button>' : ''}</div>
       </form>`;
+  }
+  // Kecilkan gambar dalam pelayar (maks 1200px, JPEG) sebelum dimuat naik
+  function shrinkImage(file, max = 1200) {
+    return new Promise((ok, bad) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const r = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? ok(b) : bad(new Error('Gambar tidak dapat diproses.'))), 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Fail ini bukan gambar yang sah.')); };
+      img.src = url;
+    });
+  }
+  async function siteImgUpload(input) {
+    const file = input.files?.[0]; if (!file) return;
+    const i = Number(input.dataset.i);
+    toast('Memuat naik gambar…');
+    try {
+      const blob = await shrinkImage(file);
+      const path = `program/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await sb.storage.from('iklan').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+      if (error) throw error;
+      const url = sb.storage.from('iklan').getPublicUrl(path).data.publicUrl;
+      siteEdit((d) => { d.programs[i].image = url; S.siteOpen = i; });
+      toast('Gambar dimuat naik. Tekan "Simpan dan terbitkan" untuk paparkan.');
+    } catch (e) { fail(e); }
   }
   function siteEdit(fn) {
     const f = $('#siteForm');
@@ -1720,6 +1762,39 @@
     return `${u.length ? `<h2 class="sec-title">Belum dijelaskan (${u.length})</h2><div class="panel">${u.map(row).join('')}</div>` : ''}
       ${pd.length ? `<h2 class="sec-title">Telah dibayar (${pd.length})</h2><div class="panel">${pd.map(row).join('')}</div>` : ''}
       ${t && !u.length && !pd.length ? empty('Tiada padanan', `Tiada yuran untuk “${S.feeSearch}”.`) : ''}`;
+  }
+
+  /* ---------- Bayaran online (ToyyibPay) ---------- */
+  const onlinePay = () => !!S.d.tetapan?.online_pay;
+  async function callPay(body) {
+    const { data, error } = await sb.functions.invoke('toyyibpay', { body });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* abaikan */ }
+      throw new Error(msg);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+  async function payReturn() {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('bayar')) return;
+    const bill = u.searchParams.get('billcode');
+    const st = u.searchParams.get('status_id');
+    history.replaceState(null, '', u.pathname);
+    S.tab = 'fees'; render();
+    if (!bill) return;
+    if (st === '3') { toast('Bayaran tidak berjaya atau dibatalkan. Tiada wang ditolak.', true); return; }
+    toast('Menyemak bayaran…');
+    for (let i = 0; i < 4; i++) {
+      try {
+        const r = await callPay({ action: 'verify', bill_code: bill });
+        if (r.status === 'paid') { await refresh('fees'); render(); toast('Terima kasih! Bayaran berjaya dan yuran telah ditanda dibayar.'); return; }
+        if (r.status === 'failed') { toast('Bayaran tidak berjaya. Sila cuba lagi.', true); return; }
+      } catch (e) { console.error(e); }
+      await new Promise((ok) => setTimeout(ok, 2500));
+    }
+    toast('Bayaran sedang diproses. Status akan dikemas kini secara automatik sebentar lagi.');
   }
 
   function guruView() {
@@ -1903,6 +1978,7 @@
     siteAddP() { siteEdit((d) => { d.programs.push(siteBlank()); S.siteOpen = d.programs.length - 1; }); },
     siteDelP(el) { if (!confirm('Padam program ini dari halaman iklan?')) return; siteEdit((d) => { d.programs.splice(Number(el.dataset.i), 1); S.siteOpen = null; }); },
     siteMove(el) { siteEdit((d) => { const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= d.programs.length) return; [d.programs[i], d.programs[j]] = [d.programs[j], d.programs[i]]; S.siteOpen = j; }); },
+    siteImgDel(el) { siteEdit((d) => { d.programs[Number(el.dataset.i)].image = ''; S.siteOpen = Number(el.dataset.i); }); },
     siteAddF() { siteEdit((d) => { d.faq.push({ q: '', a: '' }); }); },
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
@@ -1920,7 +1996,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {} };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -2014,12 +2090,29 @@
       if (!confirm('Padam rekod yuran pendaftaran ini?')) return;
       if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran pendaftaran dipadam')) { await refresh('fees'); refreshSheet(); }
     },
+    async payOnline(el) {
+      const ids = el.dataset.fid ? [el.dataset.fid]
+        : S.d.fees.filter((f) => f.student_id === el.dataset.sid && f.status !== 'dibayar').map((f) => f.id);
+      if (!ids.length) return;
+      el.disabled = true; const label = el.innerHTML; el.textContent = 'Menyediakan bayaran…';
+      try {
+        const r = await callPay({ action: 'create', fee_ids: ids });
+        if (!r?.url || !/^https:\/\/(dev\.)?toyyibpay\.com\//.test(r.url)) throw new Error('Pautan bayaran tidak sah.');
+        location.href = r.url;
+      } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
+    },
+    async onlineToggle() {
+      const on = !onlinePay();
+      if (on && !confirm('Hidupkan bayaran online?\n\nPastikan anda sudah memasukkan TOYYIBPAY_SECRET dan TOYYIBPAY_CATEGORY di Supabase. Ibu bapa akan nampak butang "Bayar online".')) return;
+      const data = { ...(S.d.tetapan || {}), online_pay: on };
+      if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), on ? 'Bayaran online dihidupkan' : 'Bayaran online dimatikan')) { await refresh('tetapan'); render(); }
+    },
     async feePay(el) {
-      if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today() }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
+      if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today(), paid_via: 'tunai' }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
     },
     async feeUnpay(el) {
       if (!confirm('Batalkan status dibayar untuk yuran ini?')) return;
-      if (await run(() => q(sb.from('fees').update({ status: 'belum_bayar', paid_on: null }).eq('id', el.dataset.id)), 'Status dikembalikan')) { await refresh('fees'); render(); }
+      if (await run(() => q(sb.from('fees').update({ status: 'belum_bayar', paid_on: null, paid_via: null }).eq('id', el.dataset.id)), 'Status dikembalikan')) { await refresh('fees'); render(); }
     },
     async annDel(el) {
       if (!confirm('Padam pengumuman ini?')) return;
@@ -2269,6 +2362,7 @@
     if (e.target.id === 'claimHours' || e.target.id === 'claimRate') $('#claimTotal').textContent = rm(claimCalc({ hours: $('#claimHours').value, rate: $('#claimRate').value }));
   });
   document.addEventListener('change', async (e) => {
+    if (e.target.classList?.contains('site-img-file')) { siteImgUpload(e.target); return; }
     if (e.target.id === 'attDate') {
       if (!e.target.value) return;
       S.attDate = e.target.value; await loadAttendanceFor(S.attDate); render();
@@ -2317,12 +2411,13 @@
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
-      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians');
+      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
       if (role === 'ustaz') keys.push('teachers');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();
+      if (role === 'penjaga') setTimeout(payReturn, 0);
     } catch (e) {
       console.error(e);
       S.error = friendly(e);

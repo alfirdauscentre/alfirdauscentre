@@ -81,6 +81,7 @@
   @media (min-width: 980px) { .progs { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
   .card { background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
   .card-top { padding: 22px 22px 18px; color: #fff; position: relative; }
+  .card-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #E6F2EA; }
   .card-top.c1 { background: linear-gradient(140deg, #0B5A32, #003D1E); }
   .card-top.c2 { background: linear-gradient(140deg, #8A6410, #5C4108); }
   .card-top.c3 { background: linear-gradient(140deg, #1D4E6B, #12324A); }
@@ -291,7 +292,8 @@
       document.getElementById('lead').textContent = d.lead || '';
       document.getElementById('quick').innerHTML = (d.quick || []).filter(function (q) { return q.v; }).map(function (q) { return '<div><b>' + esc(q.v) + '</b><span>' + esc(q.l) + '</span></div>'; }).join('');
       document.getElementById('progs').innerHTML = (d.programs || []).filter(function (p) { return !p.hidden; }).map(function (p) {
-        return '<article class="card"><div class="card-top ' + (COLORS[p.color] || 'c1') + '">' + (p.badge ? '<span class="badge-pop">' + esc(p.badge) + '</span>' : '') +
+        var img = (p.image && /^https:\/\//.test(p.image)) ? '<img class="card-img" src="' + esc(p.image) + '" alt="' + esc(p.title) + '" loading="lazy">' : '';
+        return '<article class="card">' + img + '<div class="card-top ' + (COLORS[p.color] || 'c1') + '">' + (p.badge ? '<span class="badge-pop">' + esc(p.badge) + '</span>' : '') +
           '<div class="ic"><svg class="i" viewBox="0 0 24 24">' + (ICONS[p.icon] || ICONS.buku) + '</svg></div><h3>' + esc(p.title) + '</h3>' + (p.who ? '<p>' + esc(p.who) + '</p>' : '') + '</div>' +
           (p.price ? '<div class="price"><b' + (p.price.length > 7 ? ' style="font-size:26px"' : '') + '>' + esc(p.price) + '</b>' + (p.price_unit ? '<span>' + esc(p.price_unit) + '</span>' : '') + '</div>' : '') +
           (p.price_note ? '<div class="price-note">' + esc(p.price_note) + '</div>' : '') +
