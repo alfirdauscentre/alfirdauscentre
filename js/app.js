@@ -770,7 +770,8 @@
           <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini. Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.</p>
           <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
             ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
-              : `<select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`}</div>`).join('')}</div>
+              : `<div class="row-btns"><select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+                <button class="btn danger sm" data-act="userDel" data-id="${p.id}" aria-label="Padam akaun ${esc(p.full_name || p.email || '')}">Padam</button></div>`}</div>`).join('')}</div>
         </div>`; },
     akaun() { return `<div class="page-head"><h1>Akaun saya</h1></div>${accountBlock(true)}`; }
   };
@@ -2144,6 +2145,17 @@
       else if (cur === 'sedang') ok = await run(() => q(sb.from('juz_progress').upsert({ student_id: sid, juz: n, status: 'selesai', updated_at: new Date().toISOString() })));
       else ok = await run(() => q(sb.from('juz_progress').delete().eq('student_id', sid).eq('juz', n)));
       if (ok) { await refresh('juz'); refreshSheet(); }
+    },
+    async userDel(el) {
+      const p = byId(S.d.profiles, el.dataset.id);
+      if (!p) return;
+      const kids = S.d.guardians.filter((g) => g.guardian_id === p.id).length;
+      const teacher = S.d.teachers.find((t) => t.profile_id === p.id);
+      const notes = [kids ? `pautan kepada ${kids} anak akan terputus` : '', teacher ? `pautan ke rekod guru ${teacher.full_name} akan terputus (rekod guru, kehadiran dan tuntutan kekal)` : ''].filter(Boolean);
+      if (!confirm(`Padam akaun ${p.full_name || p.email} (${ROLE[p.role] || p.role})?\n\nLog masuk akan dibuang${notes.length ? ', ' + notes.join(', ') : ''}. Rekod pelajar kekal. Tindakan ini tidak boleh dibatalkan.`)) return;
+      if (await run(() => q(sb.rpc('admin_delete_user', { target: p.id })), 'Akaun dipadam')) {
+        await refresh('profiles', 'guardians', 'teachers'); render();
+      }
     },
     parentEdit(el) { parentSheet(el.dataset.id); },
     async parentDel(el) {

@@ -962,3 +962,5 @@ body.dark .today-cls .chip[aria-pressed="true"] { background: rgba(227,179,65,.1
 .gal-btns .icon-btn svg { width: 16px; height: 16px; }
 .gal-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .gal-add label.btn { cursor: pointer; }
+.panel .row .row-btns .role-select { min-height: 38px; }
+@media (max-width: 599px) { .panel .row:has(.role-select) { flex-wrap: wrap; } .panel .row .row-btns:has(.role-select) { width: 100%; justify-content: flex-start; } }
