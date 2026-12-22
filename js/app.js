@@ -965,16 +965,15 @@
           <label class="f"><span>Bacaan</span><select name="kind" id="hafKindM">${Object.entries(KIND_MENGAJI).map(([k, v]) => `<option value="${k}"${S.lastKindM === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
           <div data-kind="iqra"><label class="f"><span>Buku Iqra</span><select name="iqra_book">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${S.lastIqra == n ? ' selected' : ''}>Iqra ${n}</option>`).join('')}</select></label></div>
           <div class="two">${num('page_from', 'Muka surat dari', 1, 604, true)}${num('page_to', 'Muka surat hingga', 1, 604, false)}</div>
-          <div data-kind="tilawah"><label class="f"><span>Surah (pilihan)</span><input name="surah" list="surahList" autocomplete="off" placeholder="Taip untuk mencari"></label></div>
+          <div data-kind="tilawah"><label class="f"><span>Surah (pilihan)</span><input name="surah" class="surah-in" autocomplete="off" placeholder="Tekan untuk pilih atau taip"></label></div>
         </div>
 
         <div data-cat="tahfiz"${cat === 'tahfiz' ? '' : ' hidden'}>
           <label class="f"><span>Jenis</span><select name="kind">${Object.entries(KIND_LONG).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-          <label class="f"><span>Surah</span><input name="surah" list="surahList" required autocomplete="off" placeholder="Taip untuk mencari"></label>
+          <label class="f"><span>Surah</span><input name="surah" class="surah-in" required autocomplete="off" placeholder="Tekan untuk pilih atau taip"></label>
           <div class="two">${num('ayat_from', 'Ayat dari', 1, 286, true)}${num('ayat_to', 'Ayat hingga', 1, 286, true)}</div>
           <div class="two">${num('page_from', 'Muka surat dari (pilihan)', 1, 604, false)}${num('page_to', 'Muka surat hingga', 1, 604, false)}</div>
         </div>
-        <datalist id="surahList">${SURAH.map((s) => `<option value="${esc(s)}"></option>`).join('')}</datalist>
 
         <label class="f"><span>Gred</span><select name="grade">${Object.entries(GRED).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label class="f"><span>Catatan pengajar (pilihan)</span><textarea name="teacher_note" rows="2"></textarea></label>
@@ -2653,9 +2652,28 @@
     const d = e.target;
     if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
   }, true);
+  // Senarai surah sendiri (datalist tidak dipaparkan dengan baik di iPhone/Android).
+  function surahPop(inp, show) {
+    const wrap = inp.parentElement; let pop = wrap.querySelector('.surah-pop');
+    if (!show) { if (pop) pop.remove(); return; }
+    if (!pop) { pop = document.createElement('div'); pop.className = 'surah-pop'; pop.setAttribute('role', 'listbox'); wrap.appendChild(pop); }
+    const t = inp.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hits = SURAH.map((n, i) => [i + 1, n]).filter(([i, n]) => !t || String(i) === t || n.toLowerCase().replace(/[^a-z0-9]/g, '').includes(t));
+    pop.innerHTML = hits.length ? hits.map(([i, n]) => `<button type="button" class="surah-opt" data-v="${esc(n)}" role="option"><small>${i}</small>${esc(n)}</button>`).join('')
+      : '<p class="surah-none">Tiada surah sepadan. Nama yang ditaip akan disimpan.</p>';
+  }
+  document.addEventListener('focusin', (e) => { if (e.target.classList?.contains('surah-in')) surahPop(e.target, true); });
+  document.addEventListener('focusout', (e) => { if (e.target.classList?.contains('surah-in')) { const t = e.target; setTimeout(() => { if (document.activeElement !== t) surahPop(t, false); }, 200); } });
+  document.addEventListener('pointerdown', (e) => {
+    const o = e.target.closest?.('.surah-opt'); if (!o) return;
+    e.preventDefault();
+    const inp = o.closest('.f').querySelector('.surah-in'); inp.value = o.dataset.v;
+    inp.dispatchEvent(new Event('change', { bubbles: true })); surahPop(inp, false); inp.blur();
+  });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
+    if (e.target.classList?.contains('surah-in')) surahPop(e.target, true);
     if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0, last = ''; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) { n++; last = r.dataset.sid; } }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; if (t && n === 1) carryStudent(last); }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
