@@ -968,3 +968,23 @@ body.dark .today-cls .chip[aria-pressed="true"] { background: rgba(227,179,65,.1
 .claim-tbl tfoot td { border-top: 2px solid var(--line); padding-top: 10px; }
 .claim-tbl button.plain { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 @media (max-width: 599px) { .claim-tbl .hide-sm { display: none; } .claim-tbl td, .claim-tbl th { padding-left: 6px; padding-right: 6px; font-size: 13.5px; } .claim-tbl td:first-child { white-space: normal; } }
+
+/* Imbas pelajar: rekod pantas */
+.qr-head { display: flex; gap: 14px; align-items: center; padding: 4px 0 8px; }
+.qr-av { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: var(--g1); color: var(--g8); flex: none; }
+.qr-head .t { font-size: 18px; font-weight: 700; }
+.qr-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#sheet #hafForm { margin: 0; }
+.ss-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.k-exit.on { background: rgba(63,191,143,.18); border-color: rgba(63,191,143,.5); color: #BFF0D8; }
+.ss-link { display: flex; width: 100%; align-items: center; gap: 8px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.ss-link small { margin-left: auto; color: #F2C46D; font-size: 12px; }
+.search-scan { display: flex; gap: 8px; align-items: center; }
+.search-scan input { flex: 1; min-width: 0; }
+.search-scan .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 14px; }
+.search-scan .btn svg, .tb-scan svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tb-scan { cursor: pointer; color: var(--gold, #B8860B) !important; border-color: rgba(227,179,65,.4) !important; }
+.pend-card { display: block; width: calc(100% - 32px); margin: 12px 16px 0; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid #F0DDA6; background: #FFF8E6; color: #7A5A12; cursor: pointer; }
+.pend-card b { display: block; font-size: 14.5px; }
+.pend-card small { display: block; font-size: 12.5px; margin-top: 2px; opacity: .9; }
+body.dark .pend-card { background: var(--gold1); border-color: #5A4A20; color: #F3D27A; }

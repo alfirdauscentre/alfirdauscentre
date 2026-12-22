@@ -199,6 +199,7 @@
   }
   function closeSheet() {
     if (S.sheet?.type === 'enroll') { stopCamera(); enroll = null; }
+    if (S.sheet?.type === 'quickRec' && S.sscan) { SS.paused = false; SS.buf = []; SS.until = Date.now() + 1200; setTimeout(() => { if (S.sscan) { sscanSide(); kMsg('Sila hadapkan muka ke kamera'); } }, 0); }
     S.sheet = null;
     $('#sheet').hidden = true;
     $('#sheet').innerHTML = '';
@@ -478,6 +479,7 @@
         </header>
         <div class="stbar">
           <label class="tb-search">${icon('search')}<input id="gsearch" type="search" placeholder="Cari nama pelajar, tekan Enter" value="${esc(S.search)}" autocomplete="off" aria-label="Cari pelajar"></label>
+          <button class="tb-chip tb-scan" data-act="faceSearch">${icon('user')}Imbas muka</button>
           <span class="tb-chip">${icon('check')}<b class="num">${todayAtt.length ? hadir : '-'}</b>/${aktif.length} hadir</span>
           ${admin ? `<button class="tb-chip" data-act="tab" data-tab="fees">${icon('coin')}<b class="num">${unpaid}</b> belum bayar</button>` : ''}
           ${admin && guru.length ? `<button class="tb-chip" data-act="tab" data-tab="guru">${icon('teacher')}<b class="num">${guruIn}/${guru.length}</b> guru</button>` : ''}
@@ -588,6 +590,8 @@
       if (admin && notGen) att.push(['coin', 'warn', `Yuran ${fmtMonth(m).split(' ')[0]} belum dijana`, `${notGen} pelajar aktif`, 'data-act="tab" data-tab="fees"']);
       if (admin && oweList.filter(([, o]) => o.n > 1).length) att.push(['coin', 'bad', `${oweList.filter(([, o]) => o.n > 1).length} pelajar tertunggak lebih sebulan`, `Jumlah tunggakan ${rm(oweTotal)}`, 'data-act="tab" data-tab="fees"']);
       if (absent3.length) att.push(['close', 'bad', `${absent3.length} pelajar tidak hadir 3 kali atau lebih`, absent3.slice(0, 2).map((s) => s.full_name).join(', ') + (absent3.length > 2 ? '…' : ''), `data-act="student" data-id="${absent3[0].id}"`]);
+      const pendR = pendingReads(t, '');
+      if (pendR.length) att.push(['book', 'warn', `${pendR.length} pelajar hadir hari ini belum direkod bacaan`, pendR.slice(0, 2).map((x) => x.full_name).join(', ') + (pendR.length > 2 ? '…' : ''), 'data-act="nav" data-tab="rekod" data-r="hadir"']);
       const claimWait = (S.d.claims || []).filter((c) => c.status === 'menunggu');
       if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
       const claimOwe = (S.d.claims || []).filter((c) => c.status === 'belum' && c.work_date >= m);
@@ -693,7 +697,7 @@
 
     students() {
       return `<div class="page-head"><h1>Pelajar</h1><p class="sub">${S.d.students.length} pelajar didaftarkan</p></div>
-        <div class="search"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"></div>
+        <div class="search search-scan"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"><button class="btn gold" data-act="faceSearch" title="Imbas muka pelajar">${icon('user')}Imbas muka</button></div>
         ${isAdmin() ? `<div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>` : ''}
         ${studentFilter()}
         <div class="panel" id="studentList">${studentList()}</div>`;
@@ -890,7 +894,8 @@
       ${todayChips(date, S.attHalaqah, 'attPick')}
       ${(() => {
         const nf = list.filter((x) => hasFace(x.id)).length;
-        return `<div class="scan-card"><div class="grow"><b>${icon('user')}Imbas muka, kehadiran automatik</b>
+        const pend = pendingReads(date, S.attHalaqah).length;
+        return `${pend ? `<button class="pend-card" data-act="pendList"><b>${pend} pelajar hadir belum direkod bacaan</b><small>Pastikan semua direkod sebelum pelajar pulang. Tekan untuk lihat.</small></button>` : ''}<div class="scan-card"><div class="grow"><b>${icon('user')}Imbas muka: hadir + rekod bacaan</b>
           <small>${nf} daripada ${list.length} pelajar${S.attHalaqah ? ' kelas ini' : ''} sudah didaftar muka</small>
           <div class="dt-bar"><i style="width:${list.length ? Math.round((100 * nf) / list.length) : 0}%"></i></div></div>
           <div class="scan-btns"><button class="btn gold" data-act="sscanOpen"${nf ? '' : ' disabled'}>Mula imbas</button>
@@ -936,7 +941,7 @@
         <p class="hint warn-hint" id="hafAbsent" hidden></p>
         <div>
           <label class="f"><span>Pengajar</span>${guru.length
-            ? `<select name="teacher_id" required><option value="">Pilih pengajar</option>${optList(guru, S.lastTeacher, 'id', 'full_name')}</select>`
+            ? `<select name="teacher_id" required><option value="">Pilih pengajar</option>${optList(guru, S.lastTeacher || myTeacher()?.id, 'id', 'full_name')}</select>`
             : `<input name="teacher_name" required autocomplete="off" placeholder="Nama pengajar">`}</label>
           <label class="f"><span>Tarikh</span><input type="date" name="recorded_on" value="${today()}" max="${today()}" required></label>
         </div>
@@ -1400,6 +1405,36 @@
   /* ---------- Kehadiran pelajar: imbasan muka ---------- */
   const hasFace = (sid) => S.d.sfaces.some((f) => f.student_id === sid);
   const SS = { run: false, timer: null, buf: [], busy: false, until: 0, last: null, lock: null, recent: [] };
+  // Pelajar hadir pada tarikh itu tetapi belum ada rekod bacaan
+  function pendingReads(date = S.attDate || today(), hid = S.attHalaqah) {
+    const done = new Set(S.d.hafazan.filter((h) => h.recorded_on === date).map((h) => h.student_id));
+    const here = new Set(S.d.attendance.filter((a) => a.attended_on === date && ['hadir', 'lewat'].includes(a.status)).map((a) => a.student_id));
+    return S.d.students.filter((x) => x.status === 'aktif' && here.has(x.id) && !done.has(x.id) && (!hid || inClass(x, hid)))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }
+  function openQuickRec(sid) {
+    const st = byId(S.d.students, sid);
+    if (!st) return;
+    const cls = classesOf(st);
+    const h = cls.find((x) => x.id === S.attHalaqah) || cls[0];
+    S.lastStudent = sid;
+    S.hafHal = h ? h.id : '';
+    if (h?.category) S.recCat = h.category;
+    const att = attOn(sid, today());
+    const last = S.d.hafazan.filter((x) => x.student_id === sid).slice(0, 3);
+    const doneToday = S.d.hafazan.some((x) => x.student_id === sid && x.recorded_on === today());
+    openSheet(st.full_name, `<div class="qr-head">
+        <div class="qr-av">${esc((st.full_name.trim()[0] || '?').toUpperCase())}</div>
+        <div class="grow"><div class="t">${esc(st.full_name)}</div><div class="s">${esc(classNames(st) || 'Tiada kelas')}</div>
+          <div class="qr-badges">${att ? `<span class="badge ${att === 'hadir' || att === 'lewat' ? 'ok' : 'warn'}">${esc(HADIR_LONG[att])} hari ini</span>` : '<span class="badge">Belum direkod hadir</span>'}
+          <span class="badge">${juzDone(sid)} juzuk selesai</span>${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
+      ${last.length ? `<h3>Bacaan terakhir</h3><div class="panel">${last.map((x) => hafRow(x, false)).join('')}</div>` : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>'}
+      <h3>Rekod bacaan hari ini</h3>
+      ${hafazanForm()}
+      <button class="btn ghost block" data-act="close" style="margin-top:10px">${S.sscan ? 'Langkau, imbas pelajar seterusnya' : 'Tutup'}</button>`, { type: 'quickRec', id: sid });
+    syncHafForm();
+  }
+
   function sscanList() {
     const list = S.d.students.filter((x) => x.status === 'aktif' && (!S.attHalaqah || inClass(x, S.attHalaqah)));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => [a.student_id, a.status]));
@@ -1413,20 +1448,25 @@
     const r = $('#ssRecent'); if (r) r.innerHTML = SS.recent.map((x) => `<li><span class="ss-ok">✓</span>${esc(x.name)}<small>${esc(x.at)}</small></li>`).join('') || '<li class="ss-empty">Belum ada imbasan</li>';
     const w = $('#ssWait'); if (w) w.innerHTML = wait.map((x) => `<li>${esc(x.full_name)}${hasFace(x.id) ? '' : ' <span class="ss-nf">tiada muka</span>'}</li>`).join('') || '<li class="ss-empty">Semua sudah hadir 🎉</li>';
     const wn = $('#ssWaitN'); if (wn) wn.textContent = wait.length;
+    const pend = pendingReads();
+    const pn = $('#ssPendN'); if (pn) pn.textContent = pend.length;
+    const pe = $('#ssPend'); if (pe) pe.innerHTML = pend.map((x) => `<li><button class="ss-link" data-act="quickRec" data-id="${x.id}">${esc(x.full_name)}<small>Rekod →</small></button></li>`).join('') || '<li class="ss-empty">Semua pelajar hadir sudah direkod ✓</li>';
   }
   function renderSScan() {
     const h = byId(S.d.halaqah, S.attHalaqah);
     app.innerHTML = `<div class="kiosk sscan">
-      <div class="k-top"><img src="icons/logo.svg" width="40" height="40" alt=""><div class="grow"><strong>${esc(h ? h.name : 'Semua kelas')}</strong><span>Kehadiran pelajar · ${esc(fmtDate(S.attDate, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></div>
+      <div class="k-top"><img src="icons/logo.svg" width="40" height="40" alt=""><div class="grow"><strong>${esc(h ? h.name : 'Semua kelas')}</strong><span>Imbas pelajar · ${esc(fmtDate(S.attDate, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></div>
         <button class="k-exit" data-act="sscanExit">Selesai</button></div>
       <div class="ss-body">
         <div class="ss-main">
           <div class="k-cam${S.camFacing === 'environment' ? ' rear' : ''}"><video id="kVideo" data-facing="${S.camFacing || 'user'}" playsinline muted autoplay></video><div class="k-ring" id="kRing"></div></div>
-          <button class="k-exit" data-act="sscanFlip">Tukar kamera (${S.camFacing === 'environment' ? 'belakang' : 'depan'})</button>
+          <div class="ss-tools"><button class="k-exit" data-act="sscanFlip">Tukar kamera (${S.camFacing === 'environment' ? 'belakang' : 'depan'})</button>
+            <button class="k-exit${S.ssRecord !== false ? ' on' : ''}" data-act="ssRecordToggle" aria-pressed="${S.ssRecord !== false}">${S.ssRecord !== false ? '✓ Buka rekod bacaan selepas imbas' : 'Kehadiran sahaja'}</button></div>
           <div class="k-msg" id="kMsg" role="status" aria-live="assertive">Memuatkan…</div>
           <div class="ss-prog"><div id="ssCount"></div><div class="ss-track"><i id="ssBar"></i></div></div>
         </div>
         <div class="ss-side">
+          <h4>Hadir, belum direkod bacaan (<span id="ssPendN"></span>)</h4><ul id="ssPend" class="ss-list wait"></ul>
           <h4>Baru direkod</h4><ul id="ssRecent" class="ss-list"></ul>
           <h4>Belum hadir (<span id="ssWaitN"></span>)</h4><ul id="ssWait" class="ss-list wait"></ul>
         </div>
@@ -1456,7 +1496,7 @@
     if (!SS.run) return;
     const video = $('#kVideo');
     if (!video) { stopSScan(); return; }
-    if (Date.now() >= SS.until && !SS.busy) {
+    if (Date.now() >= SS.until && !SS.busy && !SS.paused) {
       try {
         const r = await scanFace(video);
         if (!SS.run) return;
@@ -1503,7 +1543,11 @@
         }
         sscanSide();
         SS.until = Date.now() + (SS.last === data.student_id ? 3000 : 1800);
-        SS.last = data.student_id;
+        // Buka butiran pelajar dan borang bacaan; imbasan berhenti sehingga helaian ditutup
+        if (S.ssRecord !== false && !(SS.last === data.student_id && SS.lastAt && Date.now() - SS.lastAt < 15000)) {
+          SS.paused = true; kMsg(`${name}: isi rekod bacaan`, 'ok'); openQuickRec(data.student_id);
+        }
+        SS.last = data.student_id; SS.lastAt = Date.now();
       }
     } catch (e) { kMsg(friendly(e), 'bad'); SS.until = Date.now() + 3000; }
     SS.busy = false;
@@ -2013,6 +2057,19 @@
       if (!confirm('Padam data muka pelajar ini?')) return;
       if (await run(() => q(sb.from('student_faces').delete().eq('student_id', el.dataset.id)), 'Data muka dipadam')) { await refresh('sfaces'); refreshSheet(); }
     },
+    pendList() {
+      const list = pendingReads(S.attDate, S.attHalaqah);
+      openSheet('Belum direkod bacaan', `<p class="s" style="margin:0 0 8px">${list.length} pelajar hadir pada ${esc(fmtDate(S.attDate))} tetapi belum ada rekod bacaan.</p>
+        <div class="panel">${list.map((x) => `<div class="row"><div class="grow"><div class="t">${esc(x.full_name)}</div><div class="s">${esc(classNames(x))}</div></div><button class="btn sm" data-act="quickRec" data-id="${x.id}">Rekod</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Semua sudah direkod ✓</p>'}</div>`, { type: 'plain' });
+    },
+    quickRec(el) { if (S.sscan) SS.paused = true; openQuickRec(el.dataset.id); },
+    ssRecordToggle() { S.ssRecord = S.ssRecord === false; const b = $('[data-act=ssRecordToggle]'); if (b) { b.classList.toggle('on', S.ssRecord); b.setAttribute('aria-pressed', String(S.ssRecord)); b.textContent = S.ssRecord ? '✓ Buka rekod bacaan selepas imbas' : 'Kehadiran sahaja'; } },
+    faceSearch() {
+      S.attDate = today();
+      if (S.tab === 'students' && S.stuClass && S.stuClass !== 'none') S.attHalaqah = S.stuClass; else pickClass();
+      if (!S.d.sfaces.length) { toast('Belum ada pelajar yang didaftar muka. Daftar muka di Kehadiran → Daftar muka.', true); return; }
+      S.sscan = true; SS.recent = []; closeSheet(); render();
+    },
     sscanOpen() { S.sscan = true; SS.recent = []; closeSheet(); render(); },
     sscanFlip() { S.camFacing = S.camFacing === 'environment' ? 'user' : 'environment'; stopSScan(); renderSScan(); },
     sscanExit() { stopSScan(); S.sscan = false; render(); window.scrollTo(0, 0); },
@@ -2400,7 +2457,9 @@
         S.lastStudent = row.student_id; S.lastTeacher = tid; S.recCat = cat;
         if (PAGE_CATS.includes(cat)) { S.lastKindM = kind; if (row.iqra_book) S.lastIqra = row.iqra_book; }
         delete S.stuHaf[row.student_id];
-        await refresh('hafazan'); render();
+        await refresh('hafazan');
+        if (S.sheet?.type === 'quickRec') closeSheet();
+        render();
       }
     },
     async genFees(f) {
