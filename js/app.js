@@ -689,6 +689,7 @@
       return `<div class="page-head"><h1>Pelajar</h1><p class="sub">${S.d.students.length} pelajar didaftarkan</p></div>
         <div class="search"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"></div>
         ${isAdmin() ? `<div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>` : ''}
+        ${studentFilter()}
         <div class="panel" id="studentList">${studentList()}</div>`;
     },
 
@@ -776,20 +777,61 @@
     akaun: () => ADMIN_VIEWS.akaun()
   };
 
+  const stuRow = (s, hid) => {
+    const others = classesOf(s).filter((h) => h.id !== hid).map((h) => h.name);
+    const sub = hid ? (others.length ? 'Juga dalam: ' + others.join(', ') : '') : classNames(s);
+    return `<button class="row" data-act="student" data-id="${s.id}" style="flex-wrap:wrap;gap:8px 12px">
+      <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(sub)}${s.status !== 'aktif' ? `${sub ? ', ' : ''}<span class="badge warn">${esc(s.status)}</span>` : ''}</div></div>
+      <div class="right s num">${juzDone(s.id)} juzuk</div>
+      <div style="flex-basis:100%">${strip(s.id)}</div></button>`;
+  };
+  function studentFilter() {
+    const cur = S.stuClass || '';
+    const n = (hid) => S.d.students.filter((s) => inClass(s, hid)).length;
+    const none = S.d.students.filter((s) => !classIds(s).length).length;
+    const chip = (v, label, count, cls = '') => `<button class="chip ${cls}" data-act="stuClass" data-v="${v}" aria-pressed="${cur === v}">${esc(label)} <b class="num">${count}</b></button>`;
+    return `<div class="cls-filter">
+      <div class="cf-row">${chip('', 'Semua', S.d.students.length)}${none ? chip('none', 'Tiada kelas', none, 'warn') : ''}</div>
+      ${Object.keys(CAT).map((cat) => {
+        const hs = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat);
+        return hs.length ? `<div class="cf-cat"><span class="cf-lbl"><i class="dot dot-${cat}"></i>${esc(CAT_SHORT[cat])}</span><div class="cf-row">${hs.map((h) => chip(h.id, h.name.replace(/^Al Firdaus /, 'AF').replace(/^Individu /, ''), n(h.id))).join('')}</div></div>` : '';
+      }).join('')}</div>`;
+  }
   function studentList() {
     const term = S.search.trim().toLowerCase();
-    const list = S.d.students.filter((s) => !term || s.full_name.toLowerCase().includes(term));
-    if (!list.length) {
-      return term ? empty('Tiada padanan', `Tiada pelajar bernama “${S.search}”.`)
-        : empty('Belum ada pelajar', 'Tambah pelajar pertama untuk mula merekod hafazan dan kehadiran.');
+    const cur = S.stuClass || '';
+    const match = (s) => !term || s.full_name.toLowerCase().includes(term);
+    const byName = (a, b) => a.full_name.localeCompare(b.full_name);
+    if (!S.d.students.length) return empty('Belum ada pelajar', 'Tambah pelajar pertama untuk mula merekod hafazan dan kehadiran.');
+    // Satu kelas dipilih
+    if (cur && cur !== 'none') {
+      const h = byId(S.d.halaqah, cur);
+      const all = S.d.students.filter((s) => inClass(s, cur)).sort(byName);
+      const list = all.filter(match);
+      const aktif = all.filter((s) => s.status === 'aktif').length;
+      return `<div class="cls-head"><div class="grow"><div class="t">${esc(h?.name || 'Kelas')}</div>
+          <div class="s">${esc([CAT_SHORT[h?.category], h?.schedule].filter(Boolean).join(' · '))}</div>
+          <div class="s">${all.length} pelajar${aktif !== all.length ? `, ${aktif} aktif` : ''}</div></div>
+          <button class="btn ghost sm" data-act="classAtt" data-id="${cur}">Rekod kehadiran</button></div>
+        ${list.map((s) => stuRow(s, cur)).join('') || empty('Tiada padanan', term ? `Tiada pelajar bernama “${S.search}” dalam kelas ini.` : 'Belum ada pelajar dalam kelas ini.')}`;
     }
-    return list.map((s) => {
-      const done = juzDone(s.id);
-      return `<button class="row" data-act="student" data-id="${s.id}" style="flex-wrap:wrap;gap:8px 12px">
-        <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(classNames(s))}${s.status !== 'aktif' ? `, ${esc(s.status)}` : ''}</div></div>
-        <div class="right s num">${done} juzuk</div>
-        <div style="flex-basis:100%">${strip(s.id)}</div></button>`;
+    if (cur === 'none') {
+      const list = S.d.students.filter((s) => !classIds(s).length && match(s)).sort(byName);
+      return `<div class="cls-head"><div class="grow"><div class="t">Pelajar tanpa kelas</div><div class="s">Buka pelajar dan tandakan kelas yang disertai.</div></div></div>
+        ${list.map((s) => stuRow(s)).join('') || empty('Tiada padanan', 'Semua pelajar sudah ada kelas.')}`;
+    }
+    // Semua: carian = senarai rata; tanpa carian = dikumpul mengikut kelas
+    if (term) {
+      const list = S.d.students.filter(match).sort(byName);
+      return list.map((s) => stuRow(s)).join('') || empty('Tiada padanan', `Tiada pelajar bernama “${S.search}”.`);
+    }
+    const groups = Object.keys(CAT).flatMap((cat) => S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat)).map((h) => {
+      const list = S.d.students.filter((s) => inClass(s, h.id)).sort(byName);
+      return `<details class="cls-sec"${S.stuOpen?.[h.id] ? ' open' : ''} data-hid="${h.id}"><summary><i class="dot dot-${h.category || 'tahfiz'}"></i><span class="grow"><b>${esc(h.name)}</b><small>${esc(h.schedule || CAT_SHORT[h.category] || '')}</small></span><span class="badge">${list.length}</span></summary>
+        ${list.map((s) => stuRow(s, h.id)).join('') || '<p class="hint" style="padding:10px 0">Belum ada pelajar.</p>'}</details>`;
     }).join('');
+    const none = S.d.students.filter((s) => !classIds(s).length).sort(byName);
+    return groups + (none.length ? `<details class="cls-sec"${S.stuOpen?.none ? ' open' : ''} data-hid="none"><summary><i class="dot"></i><span class="grow"><b>Tiada kelas</b><small>Belum ditetapkan kelas</small></span><span class="badge warn">${none.length}</span></summary>${none.map((s) => stuRow(s)).join('')}</details>` : '');
   }
 
   function attendanceView() {
@@ -1612,6 +1654,7 @@
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
     async siteCopy() { try { await navigator.clipboard.writeText(SITE_URL); toast('Link disalin'); } catch { prompt('Salin link ini:', SITE_URL); } },
+    stuClass(el) { S.stuClass = el.dataset.v; render(); },
     dashK(el) { S.dashK = el.dataset.k; render(); },
     dashC(el) { S.dashC = el.dataset.k; render(); },
     navOpen() { S.navOpen = true; $('.sshell')?.classList.add('nav-open'); },
@@ -1927,6 +1970,10 @@
     try { await FORM[f.dataset.form](f); } catch (err) { fail(err); }
     if (btn && btn.isConnected) btn.disabled = false;
   });
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
+  }, true);
   document.addEventListener('input', (e) => {
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
@@ -1971,7 +2018,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.target.id === 'gsearch' && e.key === 'Enter') { e.preventDefault(); S.search = e.target.value; S.tab = 'students'; render(); const g = $('#gsearch'); if (g) g.focus(); return; } if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+    if (e.target.id === 'gsearch' && e.key === 'Enter') { e.preventDefault(); S.search = e.target.value; S.stuClass = ''; S.tab = 'students'; render(); const g = $('#gsearch'); if (g) g.focus(); return; } if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
 
   /* ---------- Permulaan ---------- */
   async function bootData() {
