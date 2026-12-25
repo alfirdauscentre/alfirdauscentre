@@ -180,12 +180,29 @@
 
   /* ---------- Toast & helaian ---------- */
   let toastTimer;
-  function toast(msg, bad) {
+  function toast(msg, bad, undo) {
     const t = $('#toast');
     t.textContent = msg;
-    t.className = 'toast show' + (bad ? ' bad' : '');
+    if (undo) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-undo'; b.textContent = 'Batal';
+      b.onclick = () => { clearTimeout(toastTimer); t.className = 'toast'; undo(); };
+      t.appendChild(b);
+    }
+    t.className = 'toast show' + (bad ? ' bad' : '') + (undo ? ' has-undo' : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.className = 'toast'; }, 3400);
+    toastTimer = setTimeout(() => { t.className = 'toast'; }, undo ? 7000 : 3400);
+  }
+
+  // Simpan / padam satu tanda kehadiran dan kemas kini data tempatan.
+  async function setAtt(sid, date, st) {
+    const ok = await run(() => q(st
+      ? sb.from('attendance').upsert({ student_id: sid, attended_on: date, status: st }, { onConflict: 'student_id,attended_on' })
+      : sb.from('attendance').delete().eq('student_id', sid).eq('attended_on', date)));
+    if (!ok) return false;
+    const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === date);
+    if (!st) { if (i >= 0) S.d.attendance.splice(i, 1); }
+    else if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: date, status: st });
+    return true;
   }
 
   function openSheet(title, html, state) {
@@ -957,7 +974,7 @@
         ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
       ${list.length ? `<div class="search search-scan" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off">
         ${list.some((x) => hasFace(x.id)) ? '<button class="btn gold" data-act="sscanOpen" title="Imbas muka pelajar">' + icon('user') + 'Imbas</button>' : ''}</div>` : ''}
-      <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan.</p>
+      <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan. Tersalah tanda? Tekan butang yang sama sekali lagi, atau tekan <b>Batal</b> pada mesej di bawah.</p>
       <div class="panel att-list" id="attList">${list.length ? list.map((s, i) => `<div class="att" data-st="${rec.get(s.id) || ''}" data-sid="${s.id}" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><span class="att-no">${i + 1}</span><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
         <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${HADIR_BTN.map((k) =>
           `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR_LONG[k]}</button>`).join('')}</div></div>`).join('')
@@ -2377,21 +2394,28 @@
     },
 
     async att(el) {
-      const sid = el.dataset.sid; const st = el.dataset.st;
-      if (await run(() => q(sb.from('attendance').upsert({ student_id: sid, attended_on: S.attDate, status: st }, { onConflict: 'student_id,attended_on' })))) {
-        const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === S.attDate);
-        if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: S.attDate, status: st });
-        render();
-        toast(`${stuName(sid)}: ${HADIR_LONG[st]}, disimpan`);
-      }
+      const sid = el.dataset.sid; const date = S.attDate;
+      const prev = S.d.attendance.find((a) => a.student_id === sid && a.attended_on === date)?.status || null;
+      // Tekan butang yang sama sekali lagi = batalkan tanda (kembali belum ditanda).
+      const st = prev === el.dataset.st ? null : el.dataset.st;
+      if (!(await setAtt(sid, date, st))) return;
+      render();
+      toast(st ? `${stuName(sid)}: ${HADIR_LONG[st]}, disimpan` : `${stuName(sid)}: tanda dibatalkan`, false,
+        async () => { if (await setAtt(sid, date, prev)) { render(); toast(`${stuName(sid)}: dikembalikan`); } });
     },
     async attAll() {
       const rec = new Set(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => a.student_id));
       const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)) && !rec.has(s.id))
         .map((s) => ({ student_id: s.id, attended_on: S.attDate, status: 'hadir' }));
       if (!rows.length) return;
-      if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on' })), `${rows.length} pelajar ditandakan hadir`)) {
-        await loadAttendanceFor(S.attDate); render();
+      const date = S.attDate;
+      if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on' })))) {
+        await loadAttendanceFor(date); render();
+        toast(`${rows.length} pelajar ditandakan hadir`, false, async () => {
+          if (await run(() => q(sb.from('attendance').delete().eq('attended_on', date).in('student_id', rows.map((r) => r.student_id))))) {
+            await loadAttendanceFor(date); render(); toast('Tanda hadir beramai dibatalkan');
+          }
+        });
       }
     },
 

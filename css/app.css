@@ -1055,3 +1055,7 @@ body.dark .pc-card[aria-pressed="true"] small,body.dark .pc-card[aria-pressed="t
 }
 .att-list .att-btns button{min-width:92px}
 @media (max-width:600px){.att-list .att-btns{grid-template-columns:repeat(2,1fr)}.att-list .att-btns button{min-width:0}}
+/* Toast dengan butang Batal (undo) */
+.toast.has-undo{display:flex;align-items:center;gap:12px;pointer-events:auto}
+.toast-undo{margin-left:auto;flex:none;background:rgba(255,255,255,.16);color:#F6D98A;border:1px solid rgba(246,217,138,.5);border-radius:9px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
+.toast-undo:hover{background:rgba(255,255,255,.26)}
