@@ -71,6 +71,7 @@
   // Program yang direkod mengikut muka surat Iqra / Al-Quran (bukan surah dan ayat hafazan)
   const PAGE_CATS = ['mengaji', 'individu'];
   const HADIR = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak' };
+  const HADIR_BTN = ['hadir', 'tidak_hadir']; // butang yang dipaparkan; lewat/sakit hanya untuk rekod lama
   const HADIR_LONG = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak hadir' };
   const JUZ_LBL = { none: 'belum mula', sedang: 'sedang dihafaz', selesai: 'selesai' };
 
@@ -958,8 +959,8 @@
         ${list.some((x) => hasFace(x.id)) ? '<button class="btn gold" data-act="sscanOpen" title="Imbas muka pelajar">' + icon('user') + 'Imbas</button>' : ''}</div>` : ''}
       <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan.</p>
       <div class="panel att-list" id="attList">${list.length ? list.map((s, i) => `<div class="att" data-st="${rec.get(s.id) || ''}" data-sid="${s.id}" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><span class="att-no">${i + 1}</span><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
-        <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${Object.keys(HADIR).map((k) =>
-          `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR[k]}</button>`).join('')}</div></div>`).join('')
+        <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${HADIR_BTN.map((k) =>
+          `<button class="${k}" data-act="att" data-sid="${s.id}" data-st="${k}" aria-pressed="${rec.get(s.id) === k}">${HADIR_LONG[k]}</button>`).join('')}</div></div>`).join('')
         : empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar.')}</div>
       <p class="hint" id="attNone" style="margin:10px 16px 0" hidden>Tiada pelajar dengan nama itu dalam senarai ini.</p>`;
   }
@@ -1154,7 +1155,7 @@
       cells.push(`<div class="d ${st || ''}${iso === today() ? ' today' : ''}" title="${esc(fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }))}${st ? ': ' + HADIR_LONG[st] : ''}">${d.getDate()}</div>`);
     }
     return `<div class="att-cal" role="img" aria-label="Kalendar kehadiran lima minggu">${['Is', 'Se', 'Ra', 'Kh', 'Ju', 'Sa', 'Ah'].map((x) => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
-      <div class="att-legend">${Object.keys(HADIR).map((k) => `<span class="${k}">${HADIR_LONG[k]}</span>`).join('')}</div>`;
+      <div class="att-legend">${HADIR_BTN.map((k) => `<span class="${k}">${HADIR_LONG[k]}</span>`).join('')}</div>`;
   }
 
   const PARENT_VIEWS = {
@@ -1222,7 +1223,7 @@
           <div class="rate-big"><b>${rate === null ? '-' : rate + '%'}</b><span class="s">hadir dalam 30 hari</span></div>
           <div class="bar fee-bar" aria-hidden="true"><i style="width:${rate || 0}%"></i></div>
         </div>
-        <div class="counts">${Object.keys(HADIR).map((k) => `<div><b>${n(k)}</b><span>${HADIR_LONG[k]}</span></div>`).join('')}</div>
+        <div class="counts">${Object.keys(HADIR).filter((k) => HADIR_BTN.includes(k) || n(k)).map((k) => `<div><b>${n(k)}</b><span>${HADIR_LONG[k]}</span></div>`).join('')}</div>
         <h2 class="sec-title fancy">Kalendar</h2>
         <div class="panel pad">${list.length ? attCalendar(c.id) : empty('Belum ada rekod kehadiran', 'Kehadiran direkod oleh pihak pusat setiap kelas.')}</div>`;
     },

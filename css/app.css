@@ -1053,3 +1053,5 @@ body.dark .pc-card[aria-pressed="true"] small,body.dark .pc-card[aria-pressed="t
   .att-list .att-btns{grid-column:2;display:grid;grid-template-columns:repeat(4,1fr)}
   .att-list .att-btns button{padding:0 4px;min-height:34px}
 }
+.att-list .att-btns button{min-width:92px}
+@media (max-width:600px){.att-list .att-btns{grid-template-columns:repeat(2,1fr)}.att-list .att-btns button{min-width:0}}
