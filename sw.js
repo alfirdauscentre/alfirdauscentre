@@ -1,7 +1,7 @@
 // Service worker: cangkerang aplikasi boleh dibuka tanpa talian.
 // Data Supabase TIDAK pernah disimpan dalam cache (data pelajar sensitif).
 // Tukar nombor ini setiap kali fail cangkerang berubah supaya cache lama dibuang.
-const VERSION = 'alfirdaus-v34';
+const VERSION = 'alfirdaus-v35';
 const SHELL = [
   './',
   'index.html',

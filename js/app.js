@@ -290,6 +290,36 @@
   const feeLabel = (f) => (isMonthly(f) ? `Yuran ${fmtMonth(f.period)}` : 'Yuran pendaftaran');
   const feeExtra = (f) => [Number(f.discount) > 0 ? `diskaun ${rm(f.discount)}` : '', f.note].filter(Boolean).join(', ');
   const CONTACT = { phone: '010-242 7232', tel: '+60102427232', wa: '60102427232' };
+  const PORTAL_IBUBAPA = 'https://alfirdauscentre.com/ibubapa/';
+  // No. telefon dalam format WhatsApp (60...). Kosong jika tiada/tidak sah.
+  const waNum = (p) => { const d = String(p || '').replace(/\D/g, '').replace(/^0/, '60'); return d.length >= 10 ? d : ''; };
+  // Telefon penjaga: dari rekod pelajar, atau dari akaun ibu bapa yang dipautkan.
+  function parentPhone(s) {
+    if (waNum(s?.parent_phone)) return waNum(s.parent_phone);
+    for (const g of S.d.guardians || []) if (g.student_id === s?.id) { const p = byId(S.d.profiles || [], g.guardian_id); if (waNum(p?.phone)) return waNum(p.phone); }
+    return '';
+  }
+  function parentName(s) {
+    if (s?.parent_name) return s.parent_name;
+    const g = (S.d.guardians || []).find((x) => x.student_id === s?.id); return (g && byId(S.d.profiles || [], g.guardian_id)?.full_name) || '';
+  }
+  // Keluarga = pelajar aktif yang berkongsi telefon penjaga atau akaun ibu bapa yang sama.
+  function families() {
+    const act = S.d.students.filter((x) => x.status === 'aktif');
+    const par = new Map(act.map((x) => [x.id, x.id]));
+    const find = (x) => { while (par.get(x) !== x) x = par.get(x); return x; };
+    const join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) par.set(ra, rb); };
+    const by = new Map();
+    const add = (k, id) => { if (!k) return; if (by.has(k)) join(by.get(k), id); else by.set(k, id); };
+    act.forEach((x) => add(waNum(x.parent_phone) && 'p' + waNum(x.parent_phone), x.id));
+    (S.d.guardians || []).forEach((g) => { if (par.has(g.student_id)) add('g' + g.guardian_id, g.student_id); });
+    const groups = new Map();
+    act.forEach((x) => { const r = find(x.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(x); });
+    // Anak sulung (daftar paling awal) dahulu.
+    return [...groups.values()].map((g) => g.sort((a, b) => String(a.enrolled_at || a.created_at || '').localeCompare(String(b.enrolled_at || b.created_at || '')) || a.full_name.localeCompare(b.full_name)));
+  }
+  const sibDisc = () => Number(S.d.tetapan?.sib_disc || 0);
+  const receiptNo = (f) => `AF${String(f.period || '').slice(2, 4)}${String(f.period || '').slice(5, 7)}-${String(f.id).replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   const waLink = (text) => `https://wa.me/${CONTACT.wa}?text=${encodeURIComponent(text)}`;
   const pages = (a, b) => (a ? (b && b !== a ? `muka surat ${a}-${b}` : `muka surat ${a}`) : '');
   function hafTitle(h) {
@@ -747,15 +777,17 @@
         <div class="s">${isMonthly(f) ? '' : 'Yuran pendaftaran, '}${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
         ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-        ${f.status === 'dibayar'
-          ? `<button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
-          : `<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div>`;
+        <div class="row-btns">${f.status === 'dibayar'
+          ? `<button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}">Resit</button><button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
+          : `${(() => { const l = remindLink(famOf(f.student_id)); return l ? `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="${l}" title="Peringatan WhatsApp" aria-label="Peringatan WhatsApp kepada penjaga ${esc(stuName(f.student_id))}">${WA_ICON}</a>` : ''; })()}<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div></div>`;
       return `<div class="page-head"><h1>Yuran</h1></div>
         <div class="month-nav"><button class="icon-btn" data-act="feeMonth" data-n="-1" aria-label="Bulan sebelum">‹</button><strong>${esc(fmtMonth(S.month))}</strong><button class="icon-btn" data-act="feeMonth" data-n="1" aria-label="Bulan seterusnya">›</button></div>
         <div class="panel"><dl class="ledger">
           <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
         ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
+        ${unpaid.length ? `<div style="margin:10px 16px 0"><button class="btn wa block" data-act="feeRemindAll">${WA_ICON}Peringatan yuran WhatsApp</button></div>` : ''}
+        ${feeReport()}${sibBlock()}
         <div class="pay-card"><div class="grow"><b>${icon('coin')}Bayaran online (ToyyibPay FPX)</b>
           <small>${onlinePay() ? `Aktif. Ibu bapa boleh bayar dari portal dan yuran ditanda secara automatik.${paid.filter((f) => f.paid_via === 'online').length ? ` ${paid.filter((f) => f.paid_via === 'online').length} bayaran online bulan ini.` : ''}` : 'Tidak aktif. Ibu bapa diminta menghubungi pusat untuk membayar.'}</small></div>
           <button class="btn ${onlinePay() ? 'ghost' : ''} sm" data-act="onlineToggle">${onlinePay() ? 'Matikan' : 'Hidupkan'}</button></div>
@@ -1052,6 +1084,9 @@
           return `<div class="cls-group"><div class="cls-cat">${esc(CAT_SHORT[cat])}</div>${hs.map((h) => `<label class="check"><input type="checkbox" name="classes" value="${h.id}"${mine.includes(h.id) ? ' checked' : ''}> ${esc(h.name)}${h.schedule ? `<small>${esc(h.schedule)}</small>` : ''}</label>`).join('')}</div>`; }).join('')}
       </div>
       ${s ? `<label class="f"><span>Status</span><select name="status">${['aktif', 'tamat', 'berhenti'].map((v) => `<option value="${v}"${s.status === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label>` : ''}
+      <div class="two"><label class="f"><span>Nama penjaga</span><input name="parent_name" value="${esc(s?.parent_name)}" autocomplete="off" maxlength="120"></label>
+      <label class="f"><span>No. telefon penjaga</span><input name="parent_phone" type="tel" inputmode="tel" value="${esc(s?.parent_phone)}" placeholder="cth. 012-345 6789" maxlength="30"></label></div>
+      <p class="hint" style="margin-top:-4px">Untuk peringatan yuran melalui WhatsApp. Adik-beradik dikenal pasti melalui nombor penjaga yang sama.</p>
       <label class="f"><span>Catatan (pilihan)</span><textarea name="notes" rows="2">${esc(s?.notes)}</textarea></label>
       <button class="btn block" type="submit">${s ? 'Simpan perubahan' : 'Tambah pelajar'}</button></form>`;
   }
@@ -1264,7 +1299,7 @@
         </div>
         <h2 class="sec-title fancy">Sejarah yuran</h2>
         <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-          ${f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span>`
+          ${f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
             : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
@@ -2030,6 +2065,99 @@
       <div class="actions"><button class="btn danger" data-act="parentDel" data-id="${id}">Padam akaun ibu bapa</button></div>`, { type: 'parent', id });
   }
 
+  /* ---------- Yuran: peringatan WhatsApp, resit, laporan, diskaun adik-beradik ---------- */
+  const famOf = (sid) => families().find((g) => g.some((x) => x.id === sid)) || [byId(S.d.students, sid)].filter(Boolean);
+  function remindText(fam) {
+    const owe = S.d.fees.filter((f) => f.status !== 'dibayar' && fam.some((x) => x.id === f.student_id) && Number(f.amount) > 0)
+      .sort((a, b) => a.period.localeCompare(b.period));
+    if (!owe.length) return '';
+    const nm = parentName(fam[0]);
+    const lines = owe.map((f) => `• ${stuName(f.student_id)}: ${feeLabel(f)}, ${rm(f.amount)}`);
+    return `Assalamualaikum${nm ? ' ' + nm : ' tuan/puan'}.\n\nPeringatan mesra yuran Al Firdaus Learning Centre:\n${lines.join('\n')}\n\nJumlah: ${rm(sum(owe, (f) => f.amount))}\n\n`
+      + (onlinePay() ? `Bayar online (FPX) melalui Portal Ibu Bapa:\n${PORTAL_IBUBAPA}\n\n` : '')
+      + `Untuk bayaran tunai atau pertanyaan, hubungi ${CONTACT.phone}. Abaikan mesej ini jika sudah membayar. Terima kasih.`;
+  }
+  const remindLink = (fam) => { const ph = parentPhone(fam.find((x) => parentPhone(x)) || fam[0]); const t = remindText(fam); return ph && t ? `https://wa.me/${ph}?text=${encodeURIComponent(t)}` : ''; };
+
+  function receiptHtml(f) {
+    const st = byId(S.d.students, f.student_id);
+    const base = Number(f.amount) + Number(f.discount || 0);
+    return `<div class="receipt" id="receiptBox">
+      <div class="rc-head"><img src="icons/logo.svg" alt="" width="44" height="44"><div><b>Al Firdaus Learning Centre</b><small>Kota Bharu, Kelantan · ${CONTACT.phone}</small></div></div>
+      <div class="rc-title">RESIT BAYARAN</div>
+      <dl class="rc-dl">
+        <div><dt>No. resit</dt><dd>${receiptNo(f)}</dd></div>
+        <div><dt>Tarikh bayar</dt><dd>${f.paid_on ? fmtDate(f.paid_on, { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</dd></div>
+        <div><dt>Pelajar</dt><dd>${esc(st?.full_name || 'Pelajar')}</dd></div>
+        <div><dt>Kelas</dt><dd>${esc(classesOf(st || {}).map((h) => h.name).join(', ') || '-')}</dd></div>
+        <div><dt>Perkara</dt><dd>${esc(feeLabel(f))}</dd></div>
+        ${Number(f.discount) > 0 ? `<div><dt>Jumlah asal</dt><dd>${rm(base)}</dd></div><div><dt>Diskaun</dt><dd>- ${rm(f.discount)}${f.note ? ` (${esc(f.note)})` : ''}</dd></div>` : ''}
+        <div><dt>Kaedah</dt><dd>${f.paid_via === 'online' ? 'Online (FPX ToyyibPay)' : Number(f.amount) > 0 ? 'Tunai / pindahan' : 'Dikecualikan'}${f.paid_via === 'online' && f.reference ? `<br><small>${esc(f.reference)}</small>` : ''}</dd></div>
+      </dl>
+      <div class="rc-total"><span>Jumlah dibayar</span><b>${rm(f.amount)}</b></div>
+      <p class="rc-foot">Terima kasih. Resit ini dijana oleh sistem dan sah tanpa tandatangan.</p></div>`;
+  }
+  function receiptText(f) {
+    return `Assalamualaikum. Resit bayaran Al Firdaus Learning Centre\n\nNo. resit: ${receiptNo(f)}\nPelajar: ${stuName(f.student_id)}\nPerkara: ${feeLabel(f)}\nJumlah dibayar: ${rm(f.amount)}\nTarikh: ${f.paid_on ? fmtDate(f.paid_on, { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}\nKaedah: ${f.paid_via === 'online' ? 'Online (FPX)' : 'Tunai / pindahan'}\n\nTerima kasih.`;
+  }
+  function openReceipt(id) {
+    const f = byId(S.d.fees, id); if (!f) return;
+    const ph = isStaff() ? parentPhone(byId(S.d.students, f.student_id)) : '';
+    openSheet('Resit bayaran', `${receiptHtml(f)}
+      <div class="actions" style="margin-top:14px"><button class="btn" data-act="receiptPrint">Cetak / simpan PDF</button>
+      ${isStaff() ? (ph ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(receiptText(f))}">${WA_ICON}Hantar WhatsApp</a>` : '<span class="hint">Tiada no. telefon penjaga untuk WhatsApp.</span>') : ''}</div>`, { type: 'receipt', id });
+  }
+
+  function feeReport() {
+    const feeM = S.d.fees.filter((f) => f.period === S.month);
+    const progOf = (f) => { const st = byId(S.d.students, f.student_id); const h = byId(S.d.halaqah, st?.halaqah_id) || classesOf(st || {})[0]; return h?.category || 'lain'; };
+    const label = { ...CAT_SHORT, lain: 'Tiada kelas' };
+    const progs = [...new Set(feeM.map(progOf))].sort((a, b) => Object.keys(label).indexOf(a) - Object.keys(label).indexOf(b));
+    const sumOf = (l) => sum(l, (f) => f.amount);
+    const paidOf = (l) => l.filter((f) => f.status === 'dibayar');
+    const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '-');
+    const tr = (n, l) => { const g = sumOf(l), p = sumOf(paidOf(l)); return `<tr><td>${n}</td><td class="num">${rm(g)}</td><td class="num">${rm(p)}</td><td class="num">${rm(g - p)}</td><td class="num">${pct(p, g)}</td></tr>`; };
+    const paid = paidOf(feeM);
+    const months = Array.from({ length: 6 }, (_, i) => shiftMonth(S.month, -5 + i));
+    return `<details class="fold" style="margin-top:12px"><summary>Laporan kutipan ${esc(fmtMonth(S.month))}</summary><div class="inner">
+      ${feeM.length ? `<div class="tbl-wrap"><table class="rep-tbl"><thead><tr><th>Program</th><th class="num">Dijana</th><th class="num">Dikutip</th><th class="num">Tertunggak</th><th class="num">%</th></tr></thead>
+        <tbody>${progs.map((k) => tr(label[k] || k, feeM.filter((f) => progOf(f) === k))).join('')}</tbody><tfoot>${tr('<b>Jumlah</b>', feeM)}</tfoot></table></div>
+      <h3 class="rep-h">Kaedah bayaran</h3>
+      <div class="rep-pills"><span>Tunai / pindahan <b>${rm(sumOf(paid.filter((f) => f.paid_via !== 'online')))}</b> · ${paid.filter((f) => f.paid_via !== 'online').length} bayaran</span>
+        <span>Online (FPX) <b>${rm(sumOf(paid.filter((f) => f.paid_via === 'online')))}</b> · ${paid.filter((f) => f.paid_via === 'online').length} bayaran</span>
+        ${feeM.some((f) => Number(f.discount) > 0) ? `<span>Diskaun diberi <b>${rm(sum(feeM, (f) => Number(f.discount || 0)))}</b></span>` : ''}</div>` : '<p class="hint">Tiada yuran untuk bulan ini.</p>'}
+      <h3 class="rep-h">6 bulan terakhir</h3>
+      <div class="tbl-wrap"><table class="rep-tbl"><thead><tr><th>Bulan</th><th class="num">Dijana</th><th class="num">Dikutip</th><th class="num">Tertunggak</th><th class="num">%</th></tr></thead>
+        <tbody>${months.map((m) => tr(esc(fmtMonth(m)), S.d.fees.filter((f) => f.period === m))).join('')}</tbody></table></div>
+    </div></details>`;
+  }
+
+  function sibBlock() {
+    const fams = families().filter((g) => g.length > 1);
+    const d = sibDisc();
+    return `<details class="fold" style="margin-top:12px"><summary>Diskaun adik-beradik${d ? ` (${rm(d)} sebulan)` : ' (tidak aktif)'}</summary><div class="inner">
+      <p class="hint" style="margin-top:0">Anak kedua dan seterusnya dalam satu keluarga diberi potongan ini secara automatik semasa <b>Jana yuran</b>. Anak yang paling awal didaftarkan membayar penuh. Keluarga dikenal pasti melalui no. telefon penjaga yang sama, atau akaun ibu bapa yang sama.</p>
+      <form data-form="sibDisc" class="two" style="align-items:end"><label class="f" style="margin:0"><span>Potongan setiap anak (RM, 0 = tiada)</span><input name="sib" type="number" inputmode="decimal" min="0" step="0.01" value="${d || 0}"></label>
+        <button class="btn" type="submit">Simpan</button></form>
+      <p class="hint">${fams.length ? `${fams.length} keluarga dengan lebih daripada seorang anak aktif: ${fams.slice(0, 4).map((g) => esc(g.map((x) => x.full_name.split(' ')[0]).join(' & '))).join('; ')}${fams.length > 4 ? '…' : ''}` : 'Belum ada keluarga dikenal pasti. Isi <b>No. telefon penjaga</b> pada rekod pelajar.'}</p>
+    </div></details>`;
+  }
+
+  // Rancangan jana yuran bulanan (termasuk diskaun adik-beradik).
+  function feePlan(amtFallback) {
+    const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+    const d = sibDisc();
+    const rank = new Map();
+    families().forEach((g) => g.filter((x) => monthlyFeeOf(x) != null).forEach((x, i) => rank.set(x.id, i)));
+    return S.d.students.filter((x) => x.status === 'aktif' && !have.has(x.id)).map((x) => {
+      const base = monthlyFeeOf(x) != null ? Number(monthlyFeeOf(x)) : amtFallback;
+      if (base == null) return null;
+      const disc = d > 0 && (rank.get(x.id) || 0) > 0 ? Math.min(d, base) : 0;
+      return disc ? { student_id: x.id, period: S.month, amount: Math.round((base - disc) * 100) / 100, discount: disc, note: 'Diskaun adik-beradik' }
+        : { student_id: x.id, period: S.month, amount: base, discount: 0, note: null };
+    }).filter(Boolean);
+  }
+
   function feeLists(unpaid, paid, row) {
     const t = (S.feeSearch || '').trim().toLowerCase();
     const m = (f) => !t || stuName(f.student_id).toLowerCase().includes(t);
@@ -2435,7 +2563,28 @@
         <form data-form="genFees">
         ${noFee ? `<label class="f"><span>Yuran untuk ${noFee} pelajar tanpa kelas atau tanpa yuran kelas (RM)</span>
           <input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(localGet('fee_amount') || '')}"></label>` : ''}
+        ${(() => { const pl = feePlan(0).filter((r) => r.discount); return pl.length ? `<p class="hint">Diskaun adik-beradik ${rm(sibDisc())} akan diberi kepada ${pl.length} pelajar (jumlah ${rm(sum(pl, (r) => r.discount))}).</p>` : ''; })()}
         <button class="btn block" type="submit">Jana ${todo.length} yuran</button></form>`);
+    },
+    feeReceipt(el) { openReceipt(el.dataset.id); },
+    receiptPrint() {
+      const box = $('#receiptBox'); if (!box) return;
+      const css = [...document.styleSheets].map((ss) => { try { return [...ss.cssRules].filter((r) => /receipt|rc-/.test(r.cssText)).map((r) => r.cssText).join('\n'); } catch { return ''; } }).join('\n');
+      const w = window.open('', '_blank');
+      if (!w) { window.print(); return; }
+      w.document.write(`<!doctype html><html lang="ms"><head><meta charset="utf-8"><title>Resit ${esc(box.querySelector('.rc-dl dd')?.textContent || '')}</title><base href="${location.origin}/"><style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111;background:#fff}${css}.receipt{max-width:520px;margin:0 auto;background:#fff!important;color:#111!important;border:1px solid #ccc}</style></head><body>${box.outerHTML}<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script></body></html>`);
+      w.document.close();
+    },
+    feeRemindAll() {
+      const fams = families();
+      const extra = S.d.students.filter((x) => x.status !== 'aktif').map((x) => [x]);
+      const rows = [...fams, ...extra].map((g) => ({ g, t: remindText(g), l: remindLink(g) })).filter((r) => r.t);
+      const withPh = rows.filter((r) => r.l), noPh = rows.filter((r) => !r.l);
+      const oweOf = (g) => sum(S.d.fees.filter((f) => f.status !== 'dibayar' && g.some((x) => x.id === f.student_id)), (f) => f.amount);
+      openSheet('Peringatan yuran WhatsApp', `<p class="s">Tekan <b>WhatsApp</b> bagi setiap keluarga. Mesej siap ditulis dengan senarai yuran tertunggak${onlinePay() ? ' dan pautan bayaran online' : ''}; anda hanya tekan Hantar dalam WhatsApp.</p>
+        ${withPh.length ? `<div class="panel" style="margin:12px 0 0">${withPh.map((r) => `<div class="row"><div class="grow"><div class="t">${esc(r.g.map((x) => x.full_name).join(', '))}</div><div class="s">${esc(parentName(r.g[0]) || 'Penjaga')} · tertunggak ${rm(oweOf(r.g))}</div></div>
+          <a class="btn wa sm wa-remind-a" target="_blank" rel="noopener" href="${r.l}">${WA_ICON}WhatsApp</a></div>`).join('')}</div>` : ''}
+        ${noPh.length ? `<h3 class="rep-h">Tiada no. telefon penjaga (${noPh.length})</h3><div class="panel" style="margin:6px 0 0">${noPh.map((r) => `<button class="row" data-act="editStudent" data-id="${r.g[0].id}"><div class="grow"><div class="t">${esc(r.g.map((x) => x.full_name).join(', '))}</div><div class="s">Tertunggak ${rm(oweOf(r.g))} · tekan untuk isi no. telefon</div></div><span aria-hidden="true">›</span></button>`).join('')}</div>` : ''}`);
     },
     async regFeeDel(el) {
       if (!confirm('Padam rekod yuran pendaftaran ini?')) return;
@@ -2497,6 +2646,12 @@
   const nul = (v) => (v === '' || v == null ? null : v);
 
   const FORM = {
+    async sibDisc(f) {
+      const v = Number(new FormData(f).get('sib'));
+      if (!(v >= 0)) { toast('Masukkan jumlah yang sah.', true); return; }
+      const data = { ...(S.d.tetapan || {}), sib_disc: v };
+      if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), v ? `Diskaun adik-beradik ${rm(v)} disimpan` : 'Diskaun adik-beradik dimatikan')) { await refresh('tetapan'); keepOpen(render); }
+    },
     async auth(f) {
       const fd = new FormData(f);
       const email = val(fd, 'email'); const password = fd.get('password');
@@ -2519,7 +2674,7 @@
       const fd = new FormData(f);
       const row = {
         full_name: val(fd, 'full_name'), date_of_birth: nul(val(fd, 'date_of_birth')), enrolled_at: nul(val(fd, 'enrolled_at')) || today(),
-        notes: nul(val(fd, 'notes'))
+        notes: nul(val(fd, 'notes')), parent_name: nul(val(fd, 'parent_name')), parent_phone: nul(val(fd, 'parent_phone'))
       };
       const classes = fd.getAll('classes').map(String);
       let id = val(fd, 'id');
@@ -2613,10 +2768,8 @@
       const amt = raw == null ? null : Number(raw);
       if (raw != null && !(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
       const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
-      const rows = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id)).map((s) => {
-        const kf = monthlyFeeOf(s);
-        return { student_id: s.id, period: S.month, amount: kf != null ? Number(kf) : amt };
-      }).filter((r) => r.amount != null);
+      void have;
+      const rows = feePlan(amt);
       if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }
       if (amt != null) localSet('fee_amount', String(amt));
       if (await run(() => q(sb.from('fees').insert(rows)), `${rows.length} yuran dijana`)) { await refresh('fees'); closeSheet(); render(); }
@@ -2703,6 +2856,8 @@
 
   /* ---------- Peristiwa ---------- */
   document.addEventListener('click', (e) => {
+    const wa = e.target.closest('a.wa-remind-a');
+    if (wa) setTimeout(() => { wa.classList.add('sent'); wa.textContent = '✓ Dibuka'; }, 400);
     const el = e.target.closest('[data-act]');
     if (el) { const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); Promise.resolve(fn(el, e)).catch(fail); } return; }
     if (e.target.id === 'sheet') closeSheet();

@@ -1059,3 +1059,31 @@ body.dark .pc-card[aria-pressed="true"] small,body.dark .pc-card[aria-pressed="t
 .toast.has-undo{display:flex;align-items:center;gap:12px;pointer-events:auto}
 .toast-undo{margin-left:auto;flex:none;background:rgba(255,255,255,.16);color:#F6D98A;border:1px solid rgba(246,217,138,.5);border-radius:9px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
 .toast-undo:hover{background:rgba(255,255,255,.26)}
+/* ---------- Yuran: resit, laporan, peringatan ---------- */
+.btn.icon-only{padding:0;width:38px;min-width:38px;justify-content:center}
+.btn.icon-only svg{width:18px;height:18px;margin:0}
+a.wa-remind-a.sent{opacity:.6}
+.receipt{border:1px solid var(--line);border-radius:14px;padding:18px;background:#fff;color:#14231c}
+.rc-head{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:2px solid #0f5132}
+.rc-head b{display:block;font-size:16px;color:#0f5132}
+.rc-head small{font-size:12px;color:#5b6b63}
+.rc-title{text-align:center;font-weight:800;letter-spacing:.16em;font-size:13px;margin:14px 0 10px;color:#0f5132}
+.rc-dl{margin:0;display:grid;gap:0}
+.rc-dl div{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:7px 0;border-bottom:1px dashed #d5ddd8;font-size:13.5px}
+.rc-dl dt{color:#5b6b63}
+.rc-dl dd{margin:0;font-weight:600}
+.rc-dl dd small{font-weight:400;color:#5b6b63;word-break:break-all}
+.rc-total{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:12px 14px;border-radius:10px;background:#eaf5ee;color:#0f5132}
+.rc-total b{font-size:20px}
+.rc-foot{margin:12px 0 0;font-size:11.5px;color:#5b6b63;text-align:center}
+.rep-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.rep-tbl th,.rep-tbl td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+.rep-tbl th{font-size:11.5px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.rep-tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rep-tbl tfoot td{font-weight:700;border-bottom:0}
+.rep-h{font-size:13px;margin:16px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.rep-pills{display:flex;flex-wrap:wrap;gap:8px}
+.rep-pills span{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12.5px;color:var(--mut)}
+.rep-pills b{color:var(--ink,inherit);margin-left:4px}
+.tbl-wrap{overflow-x:auto}
+@media print{body *{visibility:hidden}.receipt,.receipt *{visibility:visible}.receipt{position:absolute;left:0;top:0;width:100%}}
