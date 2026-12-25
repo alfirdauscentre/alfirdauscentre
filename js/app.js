@@ -2100,6 +2100,33 @@
   function receiptText(f) {
     return `Assalamualaikum. Resit bayaran Al Firdaus Learning Centre\n\nNo. resit: ${receiptNo(f)}\nPelajar: ${stuName(f.student_id)}\nPerkara: ${feeLabel(f)}\nJumlah dibayar: ${rm(f.amount)}\nTarikh: ${f.paid_on ? fmtDate(f.paid_on, { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}\nKaedah: ${f.paid_via === 'online' ? 'Online (FPX)' : 'Tunai / pindahan'}\n\nTerima kasih.`;
   }
+  // Hantar peringatan kepada semua keluarga, satu persatu (wa.me tidak membenarkan hantar pukal automatik).
+  function remindStep() {
+    const Q = S.remindQ || []; const i = S.remindI || 0;
+    if (i >= Q.length) {
+      openSheet('Peringatan yuran WhatsApp', `<div class="rq-done"><b>Selesai</b><p class="s">${S.remindDone || 0} daripada ${Q.length} keluarga telah dibuka di WhatsApp.</p></div>
+        <button class="btn block" data-act="feeRemindAll" style="margin-top:12px">Kembali ke senarai</button>`, { type: 'remindQ' });
+      return;
+    }
+    const r = Q[i];
+    openSheet('Peringatan yuran WhatsApp', `<div class="rq-prog"><span>Keluarga ${i + 1} daripada ${Q.length}</span><div class="dt-bar"><i style="width:${Math.round((100 * i) / Q.length)}%"></i></div></div>
+      <div class="rq-card"><div class="t">${esc(r.names)}</div><div class="s">${esc(r.parent)} · tertunggak <b>${rm(r.owe)}</b></div></div>
+      <a class="btn wa block rq-open" target="_blank" rel="noopener" href="${r.link}" id="rqOpen">${WA_ICON}Buka WhatsApp</a>
+      <div class="two" style="margin-top:10px"><button class="btn ghost" data-act="remindNext">Langkau</button><button class="btn" data-act="remindNext" data-sent="1" id="rqNext" disabled>Seterusnya ›</button></div>
+      <p class="hint" style="margin-top:10px">Tekan <b>Buka WhatsApp</b>, tekan Hantar dalam WhatsApp, kemudian kembali ke sini.</p>`, { type: 'remindQ' });
+  }
+  // Selepas WhatsApp dibuka dan pengguna kembali ke tab ini, terus ke keluarga seterusnya.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('#rqOpen'); if (!a) return;
+    S.remindOpened = true; const n = $('#rqNext'); if (n) n.disabled = false;
+    a.classList.add('sent'); a.innerHTML = `${WA_ICON}Dibuka, tekan Seterusnya`;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.remindOpened && S.sheet?.type === 'remindQ') {
+      S.remindOpened = false; S.remindDone = (S.remindDone || 0) + 1; S.remindI = (S.remindI || 0) + 1; setTimeout(remindStep, 250);
+    }
+  });
+
   function openReceipt(id) {
     const f = byId(S.d.fees, id); if (!f) return;
     const ph = isStaff() ? parentPhone(byId(S.d.students, f.student_id)) : '';
@@ -2575,13 +2602,18 @@
       w.document.write(`<!doctype html><html lang="ms"><head><meta charset="utf-8"><title>Resit ${esc(box.querySelector('.rc-dl dd')?.textContent || '')}</title><base href="${location.origin}/"><style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111;background:#fff}${css}.receipt{max-width:520px;margin:0 auto;background:#fff!important;color:#111!important;border:1px solid #ccc}</style></head><body>${box.outerHTML}<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script></body></html>`);
       w.document.close();
     },
+    remindStart() { S.remindI = 0; S.remindDone = 0; remindStep(); },
+    remindNext(el) { S.remindOpened = false; if (el.dataset.sent) S.remindDone++; S.remindI++; remindStep(); },
     feeRemindAll() {
       const fams = families();
       const extra = S.d.students.filter((x) => x.status !== 'aktif').map((x) => [x]);
       const rows = [...fams, ...extra].map((g) => ({ g, t: remindText(g), l: remindLink(g) })).filter((r) => r.t);
       const withPh = rows.filter((r) => r.l), noPh = rows.filter((r) => !r.l);
       const oweOf = (g) => sum(S.d.fees.filter((f) => f.status !== 'dibayar' && g.some((x) => x.id === f.student_id)), (f) => f.amount);
-      openSheet('Peringatan yuran WhatsApp', `<p class="s">Tekan <b>WhatsApp</b> bagi setiap keluarga. Mesej siap ditulis dengan senarai yuran tertunggak${onlinePay() ? ' dan pautan bayaran online' : ''}; anda hanya tekan Hantar dalam WhatsApp.</p>
+      S.remindQ = withPh.map((r) => ({ names: r.g.map((x) => x.full_name).join(', '), parent: parentName(r.g[0]) || 'Penjaga', owe: oweOf(r.g), link: r.l }));
+      openSheet('Peringatan yuran WhatsApp', `${withPh.length ? `<button class="btn wa block" data-act="remindStart">${WA_ICON}Hantar kepada semua (${withPh.length} keluarga)</button>
+        <p class="hint" style="margin:6px 0 12px">WhatsApp akan dibuka satu persatu. Selepas tekan Hantar dalam WhatsApp, kembali ke sini dan keluarga seterusnya sudah sedia.</p>` : ''}
+        <p class="s">Atau tekan <b>WhatsApp</b> bagi setiap keluarga. Mesej siap ditulis dengan senarai yuran tertunggak${onlinePay() ? ' dan pautan bayaran online' : ''}; anda hanya tekan Hantar dalam WhatsApp.</p>
         ${withPh.length ? `<div class="panel" style="margin:12px 0 0">${withPh.map((r) => `<div class="row"><div class="grow"><div class="t">${esc(r.g.map((x) => x.full_name).join(', '))}</div><div class="s">${esc(parentName(r.g[0]) || 'Penjaga')} · tertunggak ${rm(oweOf(r.g))}</div></div>
           <a class="btn wa sm wa-remind-a" target="_blank" rel="noopener" href="${r.l}">${WA_ICON}WhatsApp</a></div>`).join('')}</div>` : ''}
         ${noPh.length ? `<h3 class="rep-h">Tiada no. telefon penjaga (${noPh.length})</h3><div class="panel" style="margin:6px 0 0">${noPh.map((r) => `<button class="row" data-act="editStudent" data-id="${r.g[0].id}"><div class="grow"><div class="t">${esc(r.g.map((x) => x.full_name).join(', '))}</div><div class="s">Tertunggak ${rm(oweOf(r.g))} · tekan untuk isi no. telefon</div></div><span aria-hidden="true">›</span></button>`).join('')}</div>` : ''}`);
