@@ -890,18 +890,59 @@
       `<button class="chip" data-act="${act}" data-v="${h.id}" aria-pressed="${curId === h.id}">${now === h.id ? '<i class="dot dot-live"></i>' : ''}${esc(h.name.replace(/^Al Firdaus /, 'AF'))}</button>`).join('')}</div></div>`;
   }
 
+  // Kehadiran dipecah ikut program -> kelas -> pelajar.
+  function progClasses(cat) {
+    return S.d.halaqah.filter((h) => (h.category || 'mengaji') === cat).sort((a, b) => a.name.localeCompare(b.name, 'ms', { numeric: true }));
+  }
+  function classShort(h) {
+    const i = h.name.indexOf(', ');
+    if (i > 0) return { grp: h.name.slice(0, i), lbl: h.name.slice(i + 2) };
+    return { grp: '', lbl: h.name.replace(/^(Tahfiz|Individu)\s+/i, '') };
+  }
+  function progPicker(date) {
+    const cur = byId(S.d.halaqah, S.attHalaqah);
+    const cat = S.attProg || cur?.category || 'mengaji';
+    const cls = progClasses(cat);
+    const todays = new Set(todayClasses(date).map((h) => h.id));
+    const live = date === today() ? currentClass()?.id : null;
+    const rec = new Set(S.d.attendance.filter((a) => a.attended_on === date).map((a) => a.student_id));
+    const card = (h) => {
+      const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id));
+      const d = st.filter((x) => rec.has(x.id)).length;
+      const { lbl } = classShort(h);
+      return `<button class="pc-card" data-act="attPick" data-v="${h.id}" aria-pressed="${S.attHalaqah === h.id}">
+        <b>${live === h.id ? '<i class="dot dot-live"></i>' : ''}${esc(lbl)}</b>
+        <small>${st.length} pelajar${todays.has(h.id) ? ' · hari ini' : ''}</small>
+        <span class="pc-prog${d && d >= st.length ? ' ok' : ''}">${d}/${st.length} direkod</span></button>`;
+    };
+    const groups = [];
+    cls.forEach((h) => { const g = classShort(h).grp; let x = groups.find((y) => y.g === g); if (!x) groups.push(x = { g, hs: [] }); x.hs.push(h); });
+    return `<div class="seg seg-prog prog-tabs" role="group" aria-label="Program">
+        ${Object.keys(CAT).map((k) => `<button type="button" data-act="attProg" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}<small>${progClasses(k).length} kelas</small></button>`).join('')}
+      </div>
+      <p class="hint" style="margin:6px 16px 0">${CAT[cat]}</p>
+      ${groups.length ? groups.map((g) => `<div class="pc-grp">${g.g ? `<span class="tc-lbl">${esc(g.g)}</span>` : ''}<div class="pc-row">${g.hs.map(card).join('')}</div></div>`).join('')
+        : '<p class="hint" style="margin:10px 16px">Tiada kelas untuk program ini. Tambah di Kelas.</p>'}`;
+  }
+
   function attendanceView() {
     pickClass();
+    {
+      const cur = byId(S.d.halaqah, S.attHalaqah);
+      if (cur) S.attProg = cur.category || 'mengaji';
+      else { S.attProg = S.attProg || 'mengaji'; S.attHalaqah = progClasses(S.attProg)[0]?.id || ''; }
+    }
     const pendIds = new Set(pendingReads(S.attDate, S.attHalaqah).map((x) => x.id));
     const readIds = new Set(S.d.hafazan.filter((h) => h.recorded_on === S.attDate).map((h) => h.student_id));
     const date = S.attDate;
     const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
     const done = list.filter((s) => rec.has(s.id)).length;
-    return `<div style="margin:12px 16px 0" class="two">
-        <label class="f" style="margin:0"><span>Tarikh</span><input type="date" id="attDate" value="${date}" max="${today()}"></label>
-        <label class="f" style="margin:0"><span>Kelas</span><select id="attHal"><option value="">Semua kelas</option>${optList(S.d.halaqah, S.attHalaqah)}</select></label></div>
-      ${todayChips(date, S.attHalaqah, 'attPick')}
+    const curH = byId(S.d.halaqah, S.attHalaqah);
+    return `<div style="margin:12px 16px 0">
+        <label class="f" style="margin:0"><span>Tarikh</span><input type="date" id="attDate" value="${date}" max="${today()}"></label></div>
+      ${progPicker(date)}
+      ${curH ? `<div class="pc-head"><b>${esc(curH.name)}</b><small>${esc([curH.schedule, `${list.length} pelajar`].filter(Boolean).join(' · '))}</small></div>` : ''}
       ${(() => {
         const nf = list.filter((x) => hasFace(x.id)).length;
         const pend = pendingReads(date, S.attHalaqah).length;
@@ -2255,7 +2296,8 @@
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
     async siteCopy() { try { await navigator.clipboard.writeText(SITE_URL); toast('Link disalin'); } catch { prompt('Salin link ini:', SITE_URL); } },
-    attPick(el) { S.attHalaqah = el.dataset.v; localSet('af_lastClass', S.attHalaqah); render(); },
+    attPick(el) { S.attHalaqah = el.dataset.v; S.attSearch = ''; localSet('af_lastClass', S.attHalaqah); const h = byId(S.d.halaqah, S.attHalaqah); if (h) localSet('af_lastClass_' + (h.category || 'mengaji'), h.id); render(); },
+    attProg(el) { if (S.attProg === el.dataset.c) return; S.attProg = el.dataset.c; S.attSearch = ''; const f = progClasses(S.attProg); const last = localGet('af_lastClass_' + S.attProg); S.attHalaqah = (last && f.some((h) => h.id === last) ? last : f[0]?.id) || ''; render(); },
     stuClass(el) { S.stuClass = el.dataset.v; render(); },
     dashK(el) { S.dashK = el.dataset.k; render(); },
     dashC(el) { S.dashC = el.dataset.k; render(); },
