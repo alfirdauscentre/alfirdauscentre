@@ -2339,6 +2339,20 @@
     toast('Bayaran sedang diproses. Status akan dikemas kini secara automatik sebentar lagi.');
   }
 
+  // Ubah / tambah / padam rekod kehadiran guru (pentadbir) jika tersilap imbas
+  function tattSheet(tid) {
+    const day = S.guruDate || klDay();
+    const t = byId(S.d.teachers, tid); if (!t) return;
+    const a = S.d.tatt.find((x) => x.teacher_id === tid && x.work_date === day);
+    openSheet(`${a ? 'Ubah' : 'Tambah'} kehadiran`, `<p class="s" style="margin:0 0 10px"><b>${esc(t.full_name)}</b> · ${esc(fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+      <form data-form="tattEdit"><input type="hidden" name="tid" value="${tid}"><input type="hidden" name="id" value="${a?.id || ''}"><input type="hidden" name="day" value="${day}">
+        <div class="two"><label class="f" style="margin-top:0"><span>Masa masuk</span><input type="time" name="in" required value="${a ? klHM(a.clock_in) : ''}"></label>
+        <label class="f" style="margin-top:0"><span>Masa keluar (pilihan)</span><input type="time" name="out" value="${a?.clock_out ? klHM(a.clock_out) : ''}"></label></div>
+        <p class="hint">Kosongkan masa keluar jika guru belum keluar. Jumlah masa dikira semula secara automatik.</p>
+        <button class="btn block" type="submit">${a ? 'Simpan perubahan' : 'Tambah kehadiran'}</button></form>
+      ${a ? `<button class="btn danger block" data-act="tattDel" data-id="${a.id}" style="margin-top:10px">Padam rekod kehadiran ini</button>` : ''}`, { type: 'tattEdit', id: tid });
+  }
+
   function guruView() {
     const day = S.guruDate || (S.guruDate = klDay());
     const todayKL = klDay();
@@ -2352,7 +2366,8 @@
         : isToday ? 'Belum imbas' : 'Tiada rekod';
       const badge = a ? (isLate(a, t) ? '<span class="badge warn">Lewat</span>' : '<span class="badge ok">Hadir</span>')
         : isToday ? '<span class="badge">Belum</span>' : '<span class="badge bad">Tidak hadir</span>';
-      return `<div class="row"><div class="grow"><div class="t">${esc(t.full_name)}</div><div class="s">${detail}</div></div>${badge}</div>`;
+      return `<div class="row"><div class="grow"><div class="t">${esc(t.full_name)}</div><div class="s">${detail}</div></div>${badge}
+        <button class="btn ghost sm" data-act="tattEdit" data-tid="${t.id}" aria-label="${a ? 'Ubah' : 'Tambah'} kehadiran ${esc(t.full_name)}">${a ? 'Ubah' : 'Tambah'}</button></div>`;
     }).join('');
     const mon = day.slice(0, 7);
     const monAtt = S.d.tatt.filter((a) => a.work_date.startsWith(mon));
@@ -2417,6 +2432,11 @@
     close() { closeSheet(); },
     kioskOpen() { S.kiosk = true; closeSheet(); render(); },
     kMode(el) { kSetMode(el.dataset.m); },
+    tattEdit(el) { tattSheet(el.dataset.tid); },
+    async tattDel(el) {
+      if (!confirm('Padam rekod kehadiran guru ini? Tindakan ini tidak boleh dibatalkan.')) return;
+      if (await run(() => q(sb.from('teacher_attendance').delete().eq('id', el.dataset.id)), 'Rekod kehadiran dipadam')) { await refresh('tatt', 'tattToday'); closeSheet(); render(); }
+    },
     async kioskExit() {
       stopKiosk(); S.kiosk = false; S.tab = 'guru';
       await refresh('tatt', 'tattToday'); render(); window.scrollTo(0, 0);
@@ -2800,6 +2820,17 @@
   const nul = (v) => (v === '' || v == null ? null : v);
 
   const FORM = {
+    async tattEdit(f) {
+      const fd = new FormData(f);
+      const day = val(fd, 'day'), tin = val(fd, 'in'), tout = val(fd, 'out'), id = val(fd, 'id');
+      if (!/^\d{2}:\d{2}$/.test(tin)) { toast('Isi masa masuk.', true); return; }
+      if (tout && tout <= tin) { toast('Masa keluar mesti selepas masa masuk.', true); return; }
+      const iso = (hm2) => new Date(`${day}T${hm2}:00+08:00`).toISOString();
+      const row = { clock_in: iso(tin), clock_out: tout ? iso(tout) : null };
+      const ok = await run(() => q(id ? sb.from('teacher_attendance').update(row).eq('id', id)
+        : sb.from('teacher_attendance').insert({ ...row, teacher_id: val(fd, 'tid'), work_date: day })), id ? 'Kehadiran dikemas kini' : 'Kehadiran ditambah');
+      if (ok) { await refresh('tatt', 'tattToday'); closeSheet(); render(); }
+    },
     async sibDisc(f) {
       const v = Number(new FormData(f).get('sib'));
       if (!(v >= 0)) { toast('Masukkan jumlah yang sah.', true); return; }
