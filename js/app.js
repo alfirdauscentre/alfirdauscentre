@@ -664,7 +664,9 @@
       const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()));
       const greet = hour < 12 ? 'Selamat pagi' : hour < 15 ? 'Selamat tengah hari' : hour < 19 ? 'Selamat petang' : 'Selamat malam';
       const who = admin ? (firstName(S.profile?.full_name) || 'Pentadbir')
-        : (myGender() ? honor(firstName(S.profile?.full_name.replace(/^\s*ustaz(ah)?\s+/i, '')) || '', myGender()) || myTitle() : firstName(S.profile?.full_name) || 'Ustaz / ustazah');
+        : (() => { const nm = firstName(String(S.profile?.full_name || '').replace(/^\s*((ustaz|ustazah|tuan|encik|en\.?|puan|pn\.?|cik|haji|hj\.?|hajah|hjh\.?)\s+)+/i, ''));
+          const nice = nm ? nm.charAt(0).toUpperCase() + nm.slice(1).toLowerCase() : '';
+          return myGender() ? (nice ? `${myTitle()} ${nice}` : myTitle()) : (nice || 'Ustaz / ustazah'); })();
       const hj = hijri();
       const dot = (c) => `<i class="dot dot-${c}"></i>`;
 
@@ -819,8 +821,8 @@
         ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         <div class="row-btns">${f.status === 'dibayar'
-          ? `<button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}">Resit</button><button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
-          : `${(() => { const l = remindLink(famOf(f.student_id)); return l ? `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="${l}" title="Peringatan WhatsApp" aria-label="Peringatan WhatsApp kepada penjaga ${esc(stuName(f.student_id))}">${WA_ICON}</a>` : ''; })()}<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div></div>`;
+          ? `<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}">Resit</button><button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
+          : `${(() => { const l = remindLink(famOf(f.student_id)); return l ? `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="${l}" title="Peringatan WhatsApp" aria-label="Peringatan WhatsApp kepada penjaga ${esc(stuName(f.student_id))}">${WA_ICON}</a>` : ''; })()}<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button><button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div></div>`;
       return `<div class="page-head"><h1>Yuran</h1></div>
         <div class="month-nav"><button class="icon-btn" data-act="feeMonth" data-n="-1" aria-label="Bulan sebelum">‹</button><strong>${esc(fmtMonth(S.month))}</strong><button class="icon-btn" data-act="feeMonth" data-n="1" aria-label="Bulan seterusnya">›</button></div>
         <div class="panel"><dl class="ledger">
@@ -1920,7 +1922,10 @@
   // Slot kehadiran guru (sahkan hadir / pulang) + peringatan tuntutan
   function myAttCard() {
     const t = myTeacher();
-    if (!t) return '';
+    if (!t) return isAdmin() ? '' : `<div class="myatt"><div class="grow"><b>Akaun belum dipautkan kepada rekod guru</b>
+      <small>Minta pentadbir tekan Luluskan di Pengguna & peranan, kemudian tekan butang muat semula.</small></div><button class="btn ghost sm" data-act="reload">Muat semula</button></div>`;
+    const askG = !genderOf(t.gender, t.full_name) ? `<div class="myatt-face ok" style="color:inherit;border-style:dashed">${icon('user')}<span>Panggilan anda?</span>
+      <span class="row-btns" style="margin-left:auto"><button class="btn sm" data-act="setGender" data-g="L">Ustaz</button><button class="btn sm" data-act="setGender" data-g="P">Ustazah</button></span></div>` : '';
     const a = myAttToday();
     const remind = a && !claimedToday();
     const face = (S.d.tfaces || []).some((f) => f.teacher_id === t.id);
@@ -1934,8 +1939,8 @@
           <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : face ? 'Tekan "Imbas masuk" bila tiba di kelas.' : 'Belum disahkan. Tekan "Sahkan hadir" bila tiba di kelas.'}</small></div>
         ${btn}
       </div>
-      ${face ? `<div class="myatt-face ok">${icon('check')}<span>Muka anda sudah didaftar. Imbas dari telefon sendiri, di mana-mana.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
-        : `<button class="myatt-face" data-act="selfEnroll">${icon('user')}<span><b>Daftar muka saya</b><small>Sekali sahaja, kira-kira 30 saat. Selepas itu imbas masuk dan keluar dari telefon sendiri.</small></span><span aria-hidden="true">›</span></button>`}
+      ${face ? `${askG}<div class="myatt-face ok">${icon('check')}<span>Muka anda sudah didaftar. Imbas dari telefon sendiri, di mana-mana.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
+        : `${askG}<button class="myatt-face" data-act="selfEnroll">${icon('user')}<span><b>Daftar muka saya</b><small>Sekali sahaja, kira-kira 30 saat. Selepas itu imbas masuk dan keluar dari telefon sendiri.</small></span><span aria-hidden="true">›</span></button>`}
       ${remind ? `<button class="remind-card" data-act="claimNow"><b>🔔 Jangan lupa isi tuntutan hari ini</b><small>${a.clock_out ? 'Anda sudah pulang tetapi tuntutan hari ini belum diisi.' : 'Isi tuntutan sebelum pulang. Tekan di sini.'}</small></button>` : ''}`;
   }
   function claimNowSheet() {
@@ -2621,6 +2626,9 @@
       } catch (e) { fail(e); el.disabled = false; }
     },
     claimNow() { claimNowSheet(); },
+    async setGender(el) {
+      if (await run(() => q(sb.rpc('teacher_set_gender', { p_gender: el.dataset.g })), `Panggilan ditetapkan: ${titleOf(el.dataset.g)}`)) { await refresh('teachers'); render(); }
+    },
     selfEnroll() { const t = myTeacher(); if (t) startEnroll(t.id, 'self'); },
     selfScan(el) { openSelfScan(el.dataset.m); },
     async claimApprove(el) {
@@ -2827,6 +2835,29 @@
       const data = { ...(S.d.tetapan || {}), online_pay: on };
       if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), on ? 'Bayaran online dihidupkan' : 'Bayaran online dimatikan')) { await refresh('tetapan'); render(); }
     },
+    feeEdit(el) {
+      const f = byId(S.d.fees, el.dataset.id); if (!f) return;
+      const base = Number(f.amount) + Number(f.discount || 0);
+      const paid = f.status === 'dibayar';
+      openSheet('Ubah yuran', `<p class="s" style="margin:0 0 10px"><b>${esc(stuName(f.student_id))}</b> · ${esc(feeLabel(f))}</p>
+        <form data-form="feeEdit"><input type="hidden" name="id" value="${f.id}">
+          <div class="two"><label class="f" style="margin-top:0"><span>Jenis</span><select name="fee_type">
+            <option value="bulanan"${isMonthly(f) ? ' selected' : ''}>Yuran bulanan</option><option value="pendaftaran"${isMonthly(f) ? '' : ' selected'}>Yuran pendaftaran</option></select></label>
+          <label class="f" style="margin-top:0"><span>Bulan</span><input type="month" name="period" required value="${esc(String(f.period).slice(0, 7))}"></label></div>
+          <div class="two"><label class="f"><span>Jumlah asal (RM)</span><input name="base" id="feBase" type="number" inputmode="decimal" min="0" step="0.01" required value="${base.toFixed(2)}"></label>
+          <label class="f"><span>Diskaun (RM)</span><input name="discount" id="feDisc" type="number" inputmode="decimal" min="0" step="0.01" value="${Number(f.discount || 0).toFixed(2)}"></label></div>
+          <div class="claim-total">Perlu dibayar <b id="feNet">${rm(f.amount)}</b></div>
+          <label class="f"><span>Catatan (pilihan)</span><input name="note" maxlength="120" value="${esc(f.note || '')}" placeholder="cth. Diskaun adik-beradik"></label>
+          <div class="two"><label class="f"><span>Status</span><select name="status"><option value="belum_bayar"${paid ? '' : ' selected'}>Belum dibayar</option><option value="dibayar"${paid ? ' selected' : ''}>Dibayar</option></select></label>
+          <label class="f"><span>Tarikh bayar</span><input type="date" name="paid_on" value="${esc(f.paid_on || '')}" max="${today()}"></label></div>
+          <button class="btn block" type="submit" style="margin-top:12px">Simpan perubahan</button></form>
+        <button class="btn danger block" data-act="feeDel" data-id="${f.id}" style="margin-top:10px">Padam yuran ini</button>`, { type: 'feeEdit', id: f.id });
+    },
+    async feeDel(el) {
+      const f = byId(S.d.fees, el.dataset.id);
+      if (!confirm(`Padam ${f ? feeLabel(f) : 'yuran'} untuk ${f ? stuName(f.student_id) : 'pelajar ini'}? Tindakan ini tidak boleh dibatalkan.`)) return;
+      if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran dipadam')) { await refresh('fees'); closeSheet(); render(); }
+    },
     async feePay(el) {
       if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today(), paid_via: 'tunai' }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
     },
@@ -2866,6 +2897,18 @@
   const nul = (v) => (v === '' || v == null ? null : v);
 
   const FORM = {
+    async feeEdit(f) {
+      const fd = new FormData(f);
+      const base = Number(val(fd, 'base')), disc = Number(val(fd, 'discount') || 0);
+      if (!(base >= 0) || !(disc >= 0)) { toast('Masukkan jumlah yang sah.', true); return; }
+      if (disc > base) { toast('Diskaun tidak boleh melebihi jumlah asal.', true); return; }
+      const status = val(fd, 'status');
+      const old = byId(S.d.fees, val(fd, 'id'));
+      const row = { fee_type: val(fd, 'fee_type'), period: `${val(fd, 'period')}-01`, amount: Math.round((base - disc) * 100) / 100, discount: disc, note: nul(val(fd, 'note')), status };
+      if (status === 'dibayar') { row.paid_on = val(fd, 'paid_on') || old?.paid_on || today(); row.paid_via = old?.paid_via || 'tunai'; }
+      else { row.paid_on = null; row.paid_via = null; }
+      if (await run(() => q(sb.from('fees').update(row).eq('id', val(fd, 'id'))), 'Yuran dikemas kini')) { await refresh('fees'); closeSheet(); render(); }
+    },
     async tattEdit(f) {
       const fd = new FormData(f);
       const day = val(fd, 'day'), tin = val(fd, 'in'), tout = val(fd, 'out'), id = val(fd, 'id');
@@ -3150,6 +3193,7 @@
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     if (e.target.classList?.contains('surah-in')) surahPop(e.target, true);
+    if (e.target.id === 'feBase' || e.target.id === 'feDisc') { const n = $('#feNet'); if (n) n.textContent = rm(Math.max(0, Number($('#feBase')?.value || 0) - Number($('#feDisc')?.value || 0))); }
     if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0, last = ''; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) { n++; last = r.dataset.sid; } }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; if (t && n === 1) carryStudent(last); }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
     if (e.target.id === 'regBase' || e.target.id === 'regDisc') $('#regTotal').textContent = rm(regFeeTotal(e.target.form));
@@ -3198,7 +3242,7 @@
       const sel = e.target; const uid = sel.dataset.uid; const role = sel.value;
       const p = byId(S.d.profiles, uid);
       if (!confirm(`Tukar peranan ${p?.full_name || p?.email || 'pengguna ini'} kepada ${ROLE[role]}?`)) { sel.value = p?.role || 'penjaga'; return; }
-      if (await run(() => q(sb.rpc('set_user_role', { target: uid, new_role: role })), 'Peranan dikemas kini')) { await refresh('profiles'); keepOpen(render); }
+      if (await run(() => q(sb.rpc('set_user_role', { target: uid, new_role: role })), role === 'ustaz' ? 'Peranan dikemas kini. Rekod guru dicipta dan dipautkan.' : 'Peranan dikemas kini')) { await refresh('profiles', 'teachers'); keepOpen(render); }
       else sel.value = p?.role || 'penjaga';
     }
   });

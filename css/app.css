@@ -1120,3 +1120,5 @@ a.wa-remind-a.sent{opacity:.6}
 .myatt-face .link{all:unset;cursor:pointer;margin-left:auto;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:var(--mut);white-space:nowrap}
 body.dark .myatt-face b{color:#fff}
 .link-btn{all:unset;cursor:pointer;display:inline-block;margin:-4px 0 4px;font-size:13px;font-weight:600;color:var(--g6,#1E8F52);text-decoration:underline;text-underline-offset:3px}
+/* Senarai yuran: butang turun ke baris sendiri di telefon supaya nama tidak terhimpit */
+@media (max-width:600px){#feeLists .row{flex-wrap:wrap;row-gap:8px}#feeLists .row .grow{flex-basis:100%}#feeLists .row .row-btns{flex-basis:100%;justify-content:flex-end}}
