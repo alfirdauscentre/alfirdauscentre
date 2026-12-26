@@ -312,7 +312,12 @@
     const g = (S.d.guardians || []).find((x) => x.student_id === s?.id); return (g && byId(S.d.profiles || [], g.guardian_id)?.full_name) || '';
   }
   // Keluarga = pelajar aktif yang berkongsi telefon penjaga atau akaun ibu bapa yang sama.
+  let famMemo = null;
   function families() {
+    if (famMemo && famMemo.s === S.d.students && famMemo.g === S.d.guardians) return famMemo.v;
+    const v = familiesRaw(); famMemo = { s: S.d.students, g: S.d.guardians, v }; return v;
+  }
+  function familiesRaw() {
     const act = S.d.students.filter((x) => x.status === 'aktif');
     const par = new Map(act.map((x) => [x.id, x.id]));
     const find = (x) => { while (par.get(x) !== x) x = par.get(x); return x; };
@@ -817,7 +822,7 @@
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
       const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-        <div class="s">${isMonthly(f) ? '' : 'Yuran pendaftaran, '}${rm(f.amount)}${f.status === 'dibayar' && f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
+        <div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${isMonthly(f) ? '' : 'Yuran pendaftaran, '}<b>${rm(f.amount)}</b>${f.status === 'dibayar' && f.paid_on ? ` · dibayar ${fmtDate(f.paid_on)} (${f.paid_via === 'online' ? 'online' : 'tunai'})` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
         ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         <div class="row-btns">${f.status === 'dibayar'
@@ -2350,13 +2355,37 @@
     }).filter(Boolean);
   }
 
-  function feeLists(unpaid, paid, row) {
+  // Program & kelas utama pelajar (untuk tapis dan kumpulkan senarai yuran)
+  const feeClassOf = (sid) => { const st = byId(S.d.students, sid); return byId(S.d.halaqah, st?.halaqah_id) || classesOf(st || {})[0] || null; };
+  function feeFiltered(unpaid, paid) {
     const t = (S.feeSearch || '').trim().toLowerCase();
-    const m = (f) => !t || stuName(f.student_id).toLowerCase().includes(t);
-    const u = unpaid.filter(m), pd = paid.filter(m);
-    return `${u.length ? `<h2 class="sec-title">Belum dijelaskan (${u.length})</h2><div class="panel">${u.map(row).join('')}</div>` : ''}
-      ${pd.length ? `<h2 class="sec-title">Telah dibayar (${pd.length})</h2><div class="panel">${pd.map(row).join('')}</div>` : ''}
-      ${t && !u.length && !pd.length ? empty('Tiada padanan', `Tiada yuran untuk “${S.feeSearch}”.`) : ''}`;
+    const prog = S.feeProg || '';
+    const m = (f) => (!t || stuName(f.student_id).toLowerCase().includes(t)) && (!prog || (feeClassOf(f.student_id)?.category || 'lain') === prog);
+    const byName = (a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id));
+    return { t, prog, u: unpaid.filter(m).sort(byName), pd: paid.filter(m).sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')) || byName(a, b)) };
+  }
+  function feeLists(unpaid, paid, row) {
+    const { t, prog, u, pd } = feeFiltered(unpaid, paid);
+    const tab = S.feeTab === 'sudah' ? 'sudah' : 'belum';
+    const list = tab === 'sudah' ? pd : u;
+    const cats = [...new Set([...unpaid, ...paid].map((f) => feeClassOf(f.student_id)?.category || 'lain'))];
+    const label = { ...CAT_SHORT, lain: 'Tiada kelas' };
+    // Kumpul ikut kelas bila tidak mencari (lebih mudah disemak)
+    let body;
+    if (!list.length) body = t || prog ? empty('Tiada padanan', 'Tiada yuran untuk carian atau tapisan ini.') : empty(tab === 'sudah' ? 'Belum ada bayaran' : 'Semua sudah bayar', tab === 'sudah' ? 'Yuran yang ditanda dibayar akan disenaraikan di sini.' : 'Tiada tunggakan untuk bulan ini.');
+    else if (t) body = `<div class="panel">${list.map(row).join('')}</div>`;
+    else {
+      const groups = new Map();
+      list.forEach((f) => { const h = feeClassOf(f.student_id); const k = h?.name || 'Tiada kelas'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); });
+      body = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ms', { numeric: true }))
+        .map(([k, l]) => `<div class="fee-grp"><span>${esc(k)}</span><small>${l.length} pelajar · ${rm(sum(l, (f) => f.amount))}</small></div><div class="panel">${l.map(row).join('')}</div>`).join('');
+    }
+    return `<div class="seg fee-tabs" role="tablist" aria-label="Status yuran">
+        <button type="button" role="tab" data-act="feeTab" data-t="belum" aria-pressed="${tab === 'belum'}"><b>Belum bayar</b><small>${u.length} pelajar · ${rm(sum(u, (f) => f.amount))}</small></button>
+        <button type="button" role="tab" data-act="feeTab" data-t="sudah" aria-pressed="${tab === 'sudah'}"><b>Sudah bayar</b><small>${pd.length} pelajar · ${rm(sum(pd, (f) => f.amount))}</small></button></div>
+      ${cats.length > 1 ? `<div class="chips fee-prog" role="group" aria-label="Tapis program"><button class="chip" data-act="feeProg" data-c="" aria-pressed="${!prog}">Semua</button>${cats.map((c) => `<button class="chip" data-act="feeProg" data-c="${c}" aria-pressed="${prog === c}">${esc(label[c] || c)}</button>`).join('')}</div>` : ''}
+      <div class="fee-tools"><span class="hint">${list.length} ${tab === 'sudah' ? 'bayaran' : 'pelajar belum bayar'}${prog ? ` · ${esc(label[prog] || prog)}` : ''}</span><button class="btn ghost sm" data-act="feeCsv">Muat turun senarai (Excel)</button></div>
+      ${body}`;
   }
 
   /* ---------- Bayaran online (ToyyibPay) ---------- */
@@ -2845,6 +2874,22 @@
       if (on && !confirm('Hidupkan bayaran online?\n\nPastikan anda sudah memasukkan TOYYIBPAY_SECRET dan TOYYIBPAY_CATEGORY di Supabase. Ibu bapa akan nampak butang "Bayar online".')) return;
       const data = { ...(S.d.tetapan || {}), online_pay: on };
       if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), on ? 'Bayaran online dihidupkan' : 'Bayaran online dimatikan')) { await refresh('tetapan'); render(); }
+    },
+    feeTab(el) { S.feeTab = el.dataset.t; const b = $('#feeLists'); if (b) { render(); } },
+    feeProg(el) { S.feeProg = el.dataset.c; render(); },
+    feeCsv() {
+      const feeM = S.d.fees.filter((f) => f.period === S.month);
+      const { u, pd } = feeFiltered(feeM.filter((f) => f.status !== 'dibayar'), feeM.filter((f) => f.status === 'dibayar'));
+      const list = S.feeTab === 'sudah' ? pd : u;
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [['Nama pelajar', 'Kelas', 'Perkara', 'Jumlah (RM)', 'Diskaun (RM)', 'Status', 'Tarikh bayar', 'Kaedah', 'No. resit', 'Penjaga', 'Telefon penjaga'].map(q).join(',')]
+        .concat(list.map((f) => { const st = byId(S.d.students, f.student_id) || {}; return [st.full_name, classNames(st), feeLabel(f), Number(f.amount).toFixed(2), Number(f.discount || 0).toFixed(2),
+          f.status === 'dibayar' ? 'Dibayar' : 'Belum dibayar', f.paid_on || '', f.status === 'dibayar' ? (f.paid_via === 'online' ? 'Online' : 'Tunai') : '', f.status === 'dibayar' ? receiptNo(f) : '', parentName(st), st.parent_phone || ''].map(q).join(','); }));
+      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `Yuran ${fmtMonth(S.month)} - ${S.feeTab === 'sudah' ? 'sudah bayar' : 'belum bayar'}.csv`;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      toast(`${list.length} rekod dimuat turun`);
     },
     feeEdit(el) {
       const f = byId(S.d.fees, el.dataset.id); if (!f) return;
