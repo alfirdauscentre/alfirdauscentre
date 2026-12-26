@@ -1096,3 +1096,17 @@ a.wa-remind-a.sent{opacity:.6}
 .rq-done{text-align:center;padding:18px 0}
 .rq-done b{font-size:20px}
 .ring-txt b.long{font-size:13px;line-height:1.15;max-width:72px;overflow-wrap:anywhere;text-align:center}
+/* Kiosk guru: dua slot imbasan */
+.k-mode{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:520px;margin:0 auto 14px}
+.k-mbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:2px;padding:14px 10px;border-radius:18px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#fff;text-align:center;transition:background .15s,border-color .15s}
+.k-mbtn svg{width:26px;height:26px;margin-bottom:4px;opacity:.85;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.k-mbtn b{font-size:18px}
+.k-mbtn small{font-size:12px;opacity:.7}
+.k-mbtn.in[aria-pressed="true"]{background:#1E8F52;border-color:#3FBF7F}
+.k-mbtn.out[aria-pressed="true"]{background:#B8860B;border-color:#F0C557}
+.k-mbtn:focus-visible{outline:3px solid #F0C557;outline-offset:2px}
+.k-cam{position:relative}
+.k-badge{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;letter-spacing:.12em;color:#fff;background:#1E8F52;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.k-cam.mode-out .k-badge{background:#B8860B}
+.k-cam.mode-out{box-shadow:0 0 0 5px #F0C557}
+.k-cam.mode-in{box-shadow:0 0 0 5px #3FBF7F}

@@ -116,6 +116,13 @@
   const isStaff = () => S.profile?.role === 'admin' || S.profile?.role === 'ustaz';
   const isKiosk = () => S.profile?.role === 'kiosk';
   const ROLE = { admin: 'Pentadbir', ustaz: 'Ustaz / ustazah', penjaga: 'Ibu bapa', kiosk: 'Peranti kiosk' };
+  // Panggilan ikut jantina: L = Ustaz, P = Ustazah. Jika tiada, teka daripada nama ("Ustazah …").
+  const genderOf = (g, name) => g || (/^\s*ustazah\b/i.test(name || '') ? 'P' : /^\s*ustaz\b/i.test(name || '') ? 'L' : '');
+  const titleOf = (g) => (g === 'P' ? 'Ustazah' : g === 'L' ? 'Ustaz' : 'Ustaz / ustazah');
+  // "Zamri" -> "Ustaz Zamri"; nama yang sudah bermula dengan Ustaz/Ustazah dibiarkan.
+  const honor = (name, g) => { const n = String(name || '').trim(); if (!n) return ''; if (/^\s*ustaz(ah)?\b/i.test(n)) return n; return g ? `${titleOf(g)} ${n}` : n; };
+  const myGender = () => { const t = (S.d.teachers || []).find((x) => x.profile_id && x.profile_id === S.user?.id); return genderOf(t?.gender, t?.full_name || S.profile?.full_name); };
+  const myTitle = () => titleOf(myGender());
   const buildJI = () => {
     JI = {};
     for (const j of S.d.juz) (JI[j.student_id] ||= {})[j.juz] = j.status;
@@ -479,7 +486,7 @@
       <div class="side">
         <header class="top">
           <img src="icons/logo.svg" width="38" height="38" alt="">
-          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : staff ? 'Ustaz / ustazah' : 'Portal ibu bapa'}</span></div>
+          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : staff ? myTitle() : 'Portal ibu bapa'}</span></div>
           <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
         </header>
         <nav class="tabs" aria-label="Menu utama">
@@ -515,7 +522,7 @@
           <button class="icon-btn sn-close" data-act="navClose" aria-label="Tutup menu">${icon('close')}</button></div>
         <nav class="sn-list">${navHtml}</nav>
         <div class="sn-user"><span class="av">${esc((p.full_name || '?').trim()[0] || '?').toUpperCase()}</span>
-          <div class="grow"><b>${esc(p.full_name || 'Pengguna')}</b><small>${admin ? 'Pentadbir' : 'Ustaz / ustazah'}</small></div>
+          <div class="grow"><b>${esc(p.full_name || 'Pengguna')}</b><small>${admin ? 'Pentadbir' : myTitle()}</small></div>
           <button class="icon-btn" data-act="logout" aria-label="Log keluar" title="Log keluar">${icon('logout')}</button></div>
       </aside>
       <div class="sn-scrim" data-act="navClose"></div>
@@ -523,7 +530,7 @@
         <header class="top stop">
           <button class="icon-btn" data-act="navOpen" aria-label="Buka menu">${icon('menu')}</button>
           <img src="icons/logo.svg" width="34" height="34" alt="">
-          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : 'Ustaz / ustazah'}</span></div>
+          <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : myTitle()}</span></div>
           <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
         </header>
         <div class="stbar">
@@ -626,7 +633,8 @@
       const absent3 = aktif.filter((s) => S.d.attendance.filter((a) => a.student_id === s.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length >= 3);
       const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()));
       const greet = hour < 12 ? 'Selamat pagi' : hour < 15 ? 'Selamat tengah hari' : hour < 19 ? 'Selamat petang' : 'Selamat malam';
-      const who = firstName(S.profile?.full_name) || (admin ? 'Pentadbir' : 'Ustaz');
+      const who = admin ? (firstName(S.profile?.full_name) || 'Pentadbir')
+        : (myGender() ? honor(firstName(S.profile?.full_name.replace(/^\s*ustaz(ah)?\s+/i, '')) || '', myGender()) || myTitle() : firstName(S.profile?.full_name) || 'Ustaz / ustazah');
       const hj = hijri();
       const dot = (c) => `<i class="dot dot-${c}"></i>`;
 
@@ -1394,16 +1402,28 @@
   const avgDesc = (list) => list[0].map((_, i) => list.reduce((t, d) => t + d[i], 0) / list.length);
 
   /* Mod kiosk */
-  const K = { run: false, timer: null, buf: [], busy: false, until: 0, lock: null, clock: null };
+  const K = { run: false, timer: null, buf: [], busy: false, until: 0, lock: null, clock: null, mode: 'masuk' };
+  // Lalai: imbas keluar selepas jam 9 malam atau jika dipilih sebelum ini dalam sesi yang sama
+  function kSetMode(m) {
+    K.mode = m === 'keluar' ? 'keluar' : 'masuk'; K.buf = []; K.until = 0;
+    document.querySelectorAll('.k-mbtn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === K.mode)));
+    const c = $('#kCam'); if (c) c.className = 'k-cam ' + (K.mode === 'keluar' ? 'mode-out' : 'mode-in');
+    const bd = $('#kBadge'); if (bd) bd.textContent = K.mode === 'keluar' ? 'IMBAS KELUAR' : 'IMBAS MASUK';
+    if (K.run && !K.busy) kMsg(K.mode === 'keluar' ? 'Imbas keluar: hadapkan muka ke kamera' : 'Imbas masuk: hadapkan muka ke kamera');
+  }
   function renderKiosk() {
     const own = isKiosk();
     app.innerHTML = `<div class="kiosk">
       <div class="k-top"><img src="icons/logo.svg" width="40" height="40" alt=""><div class="grow"><strong>Al Firdaus Learning Centre</strong><span>Kehadiran guru</span></div>
         <button class="k-exit" data-act="${own ? 'logout' : 'kioskExit'}">${own ? 'Log keluar' : 'Tutup kiosk'}</button></div>
       <div class="k-clock"><div id="kTime"></div><div id="kDate"></div></div>
-      <div class="k-cam"><video id="kVideo" playsinline muted autoplay></video><div class="k-ring" id="kRing"></div></div>
+      <div class="k-mode" role="group" aria-label="Jenis imbasan">
+        <button type="button" class="k-mbtn in" data-act="kMode" data-m="masuk" aria-pressed="${K.mode === 'masuk'}">${icon('check')}<b>Imbas masuk</b><small>Sampai di kelas</small></button>
+        <button type="button" class="k-mbtn out" data-act="kMode" data-m="keluar" aria-pressed="${K.mode === 'keluar'}">${icon('logout')}<b>Imbas keluar</b><small>Selesai mengajar</small></button></div>
+      <div class="k-cam ${K.mode === 'keluar' ? 'mode-out' : 'mode-in'}" id="kCam"><video id="kVideo" playsinline muted autoplay></video><div class="k-ring" id="kRing"></div>
+        <span class="k-badge" id="kBadge">${K.mode === 'keluar' ? 'IMBAS KELUAR' : 'IMBAS MASUK'}</span></div>
       <div class="k-msg" id="kMsg" role="status" aria-live="assertive">Memuatkan…</div>
-      <p class="k-note">Imbasan pertama masuk, imbasan seterusnya keluar. Gambar tidak disimpan.</p>
+      <p class="k-note">Pilih <b>Imbas masuk</b> semasa sampai dan <b>Imbas keluar</b> semasa pulang. Gambar tidak disimpan.</p>
     </div>`;
     startKiosk();
   }
@@ -1459,16 +1479,21 @@
   async function kClock(desc) {
     K.busy = true;
     try {
-      const { data, error } = await sb.rpc('teacher_clock', { descriptor: desc });
+      const { data, error } = await sb.rpc('teacher_clock', { descriptor: desc, p_mode: K.mode });
       if (error) throw error;
       if (!data.matched) {
         kMsg('Muka tidak dikenali. Sila hubungi pentadbir.', 'bad'); K.until = Date.now() + 3000;
       } else {
-        const time = klClock(data.at);
-        const txt = data.action === 'masuk' ? `Selamat datang, ${data.name}. Masuk ${time}`
-          : data.action === 'keluar' ? `Terima kasih, ${data.name}. Keluar ${time}`
-          : `${data.name}, anda sudah direkod pada ${time}`;
-        kMsg(txt, data.action === 'masuk' && data.late ? 'warn' : 'ok');
+        const time = data.at ? klClock(data.at) : '';
+        const nm = honor(data.name, genderOf(data.gender, data.name));
+        const txt = {
+          masuk: `Selamat datang, ${nm}. Masuk ${time}`,
+          keluar: `Terima kasih, ${nm}. Keluar ${time}. Jangan lupa isi tuntutan.`,
+          sudah_masuk: `${nm}, anda sudah imbas masuk pada ${time}. Pilih Imbas keluar semasa pulang.`,
+          belum_masuk: `${nm}, anda belum imbas masuk hari ini. Pilih Imbas masuk dahulu.`,
+          sudah_keluar: `${nm}, imbas keluar sudah direkod pada ${time}.`,
+        }[data.action] || `${nm}, anda sudah direkod pada ${time}`;
+        kMsg(txt, ['masuk', 'keluar'].includes(data.action) ? 'ok' : 'warn');
         try { navigator.vibrate?.(150); } catch { /* abaikan */ }
         K.until = Date.now() + 5000;
       }
@@ -2292,7 +2317,10 @@
   function teacherForm(t) {
     return `<form data-form="teacher"><input type="hidden" name="id" value="${t?.id || ''}">
       <label class="f" style="margin-top:0"><span>Nama penuh</span><input name="full_name" required maxlength="100" value="${esc(t?.full_name)}" autocomplete="off"></label>
-      <label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(t?.phone)}"></label>
+      <div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" value="${esc(t?.phone)}"></label>
+      <label class="f"><span>Jantina (panggilan)</span><select name="gender"><option value="">Pilih</option>
+        <option value="L"${genderOf(t?.gender, t?.full_name) === 'L' ? ' selected' : ''}>Lelaki (Ustaz)</option>
+        <option value="P"${genderOf(t?.gender, t?.full_name) === 'P' ? ' selected' : ''}>Perempuan (Ustazah)</option></select></label></div>
       <p class="hint" style="margin-top:6px">Waktu mula kerja direkod secara automatik mengikut masa guru imbas masuk di kiosk.</p>
       <label class="f"><span>Akaun log masuk (untuk isi tuntutan sendiri)</span><select name="profile_id"><option value="">Belum dipautkan</option>${S.d.profiles
         .filter((p) => ['ustaz', 'admin'].includes(p.role) && (p.id === t?.profile_id || !S.d.teachers.some((x) => x.profile_id === p.id)))
@@ -2320,6 +2348,7 @@
     authMode(el) { S.authMode = el.dataset.mode; S.notice = ''; renderAuth(); },
     close() { closeSheet(); },
     kioskOpen() { S.kiosk = true; closeSheet(); render(); },
+    kMode(el) { kSetMode(el.dataset.m); },
     async kioskExit() {
       stopKiosk(); S.kiosk = false; S.tab = 'guru';
       await refresh('tatt', 'tattToday'); render(); window.scrollTo(0, 0);
@@ -2894,7 +2923,7 @@
     async teacher(f) {
       const fd = new FormData(f);
       const id = val(fd, 'id');
-      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), profile_id: nul(val(fd, 'profile_id')) };
+      const row = { full_name: val(fd, 'full_name'), phone: nul(val(fd, 'phone')), profile_id: nul(val(fd, 'profile_id')), gender: nul(val(fd, 'gender')) };
       if (!row.full_name) { toast('Isi nama guru.', true); return; }
       if (id) row.is_active = fd.get('is_active') === 'on';
       const ok = await run(() => q(id ? sb.from('teachers').update(row).eq('id', id) : sb.from('teachers').insert(row)), id ? 'Perubahan disimpan' : 'Guru ditambah');
