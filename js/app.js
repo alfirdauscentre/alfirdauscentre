@@ -2192,7 +2192,9 @@
       <div class="panel">${links.map((l) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(l.student_id))}</div><div class="s">${esc(l.relationship || 'Penjaga')}</div></div>
         <button class="btn danger sm" data-act="parentUnlink" data-sid="${l.student_id}" data-gid="${id}">Buang</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Belum dipautkan kepada pelajar.</p>'}</div>
       ${avail.length ? `<form data-form="parentLink" class="two" style="align-items:end"><input type="hidden" name="guardian_id" value="${id}">
-        <label class="f" style="margin-top:8px"><span>Pautkan anak</span><select name="student_id" required><option value="">Pilih pelajar</option>${avail.map((x) => `<option value="${x.id}">${esc(x.full_name)}</option>`).join('')}</select></label>
+        <div class="f pick" style="margin-top:8px;grid-column:1/-1"><span>Pautkan anak</span>
+          <input type="search" class="pick-q" placeholder="Taip nama anak untuk cari" autocomplete="off" aria-label="Cari nama anak">
+          <input type="hidden" name="student_id"><div class="pick-list" role="listbox" data-ids="${avail.map((x) => x.id).join(',')}"></div></div>
         <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
         <button class="btn ghost block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>` : ''}
       <h3>Padam akaun</h3>
@@ -3004,7 +3006,7 @@
     async parentLink(f) {
       const fd = new FormData(f);
       const gid = val(fd, 'guardian_id');
-      if (!val(fd, 'student_id')) { toast('Pilih pelajar.', true); return; }
+      if (!val(fd, 'student_id')) { toast('Taip nama anak, kemudian tekan nama itu dalam senarai.', true); return; }
       if (await run(() => q(sb.from('student_guardians').insert({ student_id: val(fd, 'student_id'), guardian_id: gid, relationship: val(fd, 'relationship') })), 'Anak dipautkan')) {
         await refresh('guardians'); parentSheet(gid); render();
       }
@@ -3171,6 +3173,26 @@
     const d = e.target;
     if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
   }, true);
+  // Pemilih pelajar dengan carian (ganti senarai pilihan yang panjang)
+  function pickFill(wrap) {
+    const q = wrap.querySelector('.pick-q').value.trim().toLowerCase();
+    const box = wrap.querySelector('.pick-list');
+    const ids = new Set((box.dataset.ids || '').split(',').filter(Boolean));
+    if (!q) { box.innerHTML = ''; return; }
+    const words = q.split(/\s+/);
+    const hits = S.d.students.filter((x) => ids.has(x.id) && words.every((w) => x.full_name.toLowerCase().includes(w)))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name)).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map((x) => `<button type="button" class="pick-opt" data-id="${x.id}" role="option"><b>${esc(x.full_name)}</b><small>${esc(classNames(x) || 'Tiada kelas')}</small></button>`).join('')
+      : '<p class="pick-none">Tiada nama sepadan.</p>';
+  }
+  document.addEventListener('click', (e) => {
+    const o = e.target.closest?.('.pick-opt'); if (!o) return;
+    const wrap = o.closest('.pick');
+    wrap.querySelector('input[type=hidden]').value = o.dataset.id;
+    wrap.querySelector('.pick-q').value = byId(S.d.students, o.dataset.id)?.full_name || '';
+    wrap.querySelector('.pick-list').innerHTML = `<p class="pick-ok">✓ Dipilih. Tekan Pautkan.</p>`;
+  });
+
   // Senarai surah sendiri (datalist tidak dipaparkan dengan baik di iPhone/Android).
   function surahPop(inp, show) {
     const wrap = inp.parentElement; let pop = wrap.querySelector('.surah-pop');
@@ -3193,6 +3215,7 @@
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     if (e.target.classList?.contains('surah-in')) surahPop(e.target, true);
+    if (e.target.classList?.contains('pick-q')) { const w = e.target.closest('.pick'); w.querySelector('input[type=hidden]').value = ''; pickFill(w); }
     if (e.target.id === 'feBase' || e.target.id === 'feDisc') { const n = $('#feNet'); if (n) n.textContent = rm(Math.max(0, Number($('#feBase')?.value || 0) - Number($('#feDisc')?.value || 0))); }
     if (e.target.id === 'attSearch') { S.attSearch = e.target.value; const t = S.attSearch.trim().toLowerCase(); let n = 0, last = ''; document.querySelectorAll('#attList .att').forEach((r) => { const ok = !t || r.dataset.name.includes(t); r.hidden = !ok; if (ok) { n++; last = r.dataset.sid; } }); const nn = $('#attNone'); if (nn) nn.hidden = n > 0; if (t && n === 1) carryStudent(last); }
     if (e.target.id === 'search') { S.search = e.target.value; $('#studentList').innerHTML = studentList(); }
