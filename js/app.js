@@ -2187,10 +2187,19 @@
         <label class="f" style="margin-top:0"><span>Nama penuh</span><input name="full_name" required maxlength="120" value="${esc(p.full_name || '')}"></label>
         <div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" maxlength="30" value="${esc(p.phone || '')}"></label>
         <label class="f"><span>E-mel log masuk</span><input value="${esc(p.email || '')}" disabled></label></div>
+        <p class="hint" style="margin-top:6px">Akaun didaftar ${p.created_at ? esc(fmtDate(String(p.created_at).slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })) : '-'} · ${links.length} anak dipautkan</p>
         <button class="btn block" type="submit" style="margin-top:12px">Simpan perubahan</button></form>
       <h3>Anak yang dipautkan</h3>
-      <div class="panel">${links.map((l) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(l.student_id))}</div><div class="s">${esc(l.relationship || 'Penjaga')}</div></div>
-        <button class="btn danger sm" data-act="parentUnlink" data-sid="${l.student_id}" data-gid="${id}">Buang</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Belum dipautkan kepada pelajar.</p>'}</div>
+      <div class="panel">${links.map((l) => { const st = byId(S.d.students, l.student_id) || {}; const age = ageOf(st.date_of_birth); const rate = attRate(l.student_id);
+          const owe = sum(S.d.fees.filter((f) => f.student_id === l.student_id && f.status !== 'dibayar'), (f) => f.amount);
+          const last = S.d.hafazan.find((h) => h.student_id === l.student_id);
+          const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+          return `<div class="row kid-row" style="flex-wrap:wrap;align-items:flex-start"><div class="grow"><button class="t plain kid-name" data-act="student" data-id="${l.student_id}">${esc(stuName(l.student_id))} ›</button><div class="s">${esc(l.relationship || 'Penjaga')}${st.status && st.status !== 'aktif' ? ` · <span class="badge warn">${esc(st.status)}</span>` : ''}</div>
+            <dl class="kid-dl">${kv('Kelas', esc(classNames(st) || 'Tiada kelas'))}${kv('Tarikh daftar', st.enrolled_at ? esc(fmtDate(st.enrolled_at, { day: 'numeric', month: 'long', year: 'numeric' })) : '-')}
+              ${kv('Umur', age !== null ? `${age} tahun` : '-')}${kv('Kehadiran 30 hari', rate === null ? 'Tiada rekod' : rate + '%')}
+              ${kv('Bacaan terakhir', last ? `${esc(fmtDate(last.recorded_on))}${KIND[last.kind] ? ' · ' + esc(KIND[last.kind]) : ''}` : 'Belum ada')}
+              ${kv('Yuran tertunggak', owe ? `<span style="color:var(--red)">${rm(owe)}</span>` : 'Tiada')}${st.parent_phone ? kv('Telefon penjaga', esc(st.parent_phone)) : ''}</dl></div>
+        <button class="btn danger sm" data-act="parentUnlink" data-sid="${l.student_id}" data-gid="${id}">Buang</button></div>`; }).join('') || '<p class="hint" style="padding:12px 0">Belum dipautkan kepada pelajar.</p>'}</div>
       ${avail.length ? `<form data-form="parentLink" class="two" style="align-items:end"><input type="hidden" name="guardian_id" value="${id}">
         <div class="f pick" style="margin-top:8px;grid-column:1/-1"><span>Pautkan anak</span>
           <input type="search" class="pick-q" placeholder="Taip nama anak untuk cari" autocomplete="off" aria-label="Cari nama anak">

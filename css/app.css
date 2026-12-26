@@ -1131,3 +1131,11 @@ body.dark .myatt-face b{color:#fff}
 .pick-opt:hover,.pick-opt:focus-visible{background:rgba(233,196,106,.12);border-color:rgba(233,196,106,.5)}
 .pick-none,.pick-ok{margin:2px 0;font-size:13px;color:var(--mut)}
 .pick-ok{color:var(--g6,#1E8F52);font-weight:600}
+/* Butiran anak dalam helaian ibu bapa */
+.kid-name{all:unset;cursor:pointer;font-weight:700;font-size:15px}
+.kid-name:hover{text-decoration:underline;text-underline-offset:3px}
+.kid-dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin:10px 0 2px}
+.kid-dl div{display:grid;gap:1px}
+.kid-dl dt{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.kid-dl dd{margin:0;font-size:13.5px}
+@media (max-width:600px){.kid-dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
