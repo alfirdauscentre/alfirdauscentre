@@ -2,6 +2,8 @@
 //
 //  POST JSON {action:"create", fee_ids:[...]}   (ibu bapa log masuk)  -> cipta bil, pulangkan URL bayaran
 //  POST JSON {action:"verify", bill_code:"..."} (ibu bapa log masuk)  -> semak status & tanda yuran
+//  POST JSON {action:"public_info"|"public_create"|"public_verify", token, bill_code?}
+//        (tanpa log masuk) pautan keluarga rahsia dari mesej WhatsApp -> satu bil untuk semua anak
 //  POST form (callback dari ToyyibPay: billcode, status, refno, ...)   -> semak status & tanda yuran
 //
 // Yuran hanya ditanda "dibayar" selepas status bil disahkan terus dengan pelayan ToyyibPay
@@ -106,6 +108,18 @@ async function createBill(req: Request, userId: string, feeIds: string[]) {
   if (same) return json(req, { url: `${BASE}/${same.bill_code}`, bill_code: same.bill_code, reused: true });
 
   const { data: prof } = await admin.from("profiles").select("full_name,email,phone").eq("id", userId).single();
+  return await makeBill(req, fees, sids, { payer_id: userId }, {
+    name: prof?.full_name || "Ibu bapa", email: prof?.email || "", phone: String(prof?.phone ?? ""),
+    returnUrl: `${SITE}/ibubapa/?bayar=1`,
+  });
+}
+
+type Fee = { id: string; student_id: string; period: string; amount: number; status: string; fee_type: string | null };
+
+async function makeBill(req: Request, fees: Fee[], sids: string[], payRow: Record<string, unknown>,
+  who: { name: string; email: string; phone: string; returnUrl: string }) {
+  const ids = fees.map((f) => f.id);
+  const amount = Math.round(fees.reduce((t, f) => t + Number(f.amount), 0) * 100) / 100;
   const { data: studs } = await admin.from("students").select("id,full_name").in("id", sids);
   const kid = (studs ?? []).map((s) => s.full_name.split(" ").slice(0, 2).join(" ")).join(" dan ");
   const months = [...new Set(fees.map((f) => {
@@ -114,10 +128,10 @@ async function createBill(req: Request, userId: string, feeIds: string[]) {
     return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
   }))].join(" ");
 
-  const { data: pay, error: e2 } = await admin.from("fee_payments").insert({ payer_id: userId, fee_ids: ids, amount }).select("id").single();
+  const { data: pay, error: e2 } = await admin.from("fee_payments").insert({ ...payRow, fee_ids: ids, amount }).select("id").single();
   if (e2 || !pay) return json(req, { error: "Gagal menyediakan bayaran." }, 500);
 
-  const phone = String(prof?.phone ?? "").replace(/\D/g, "") || CENTRE_PHONE;
+  const phone = who.phone.replace(/\D/g, "") || CENTRE_PHONE;
   const res = await tp("createBill", {
     userSecretKey: SECRET,
     categoryCode: CATEGORY,
@@ -126,11 +140,11 @@ async function createBill(req: Request, userId: string, feeIds: string[]) {
     billPriceSetting: "1",
     billPayorInfo: "1",
     billAmount: String(Math.round(amount * 100)), // dalam sen
-    billReturnUrl: `${SITE}/ibubapa/?bayar=1`,
+    billReturnUrl: who.returnUrl,
     billCallbackUrl: `${SUPABASE_URL}/functions/v1/toyyibpay`,
     billExternalReferenceNo: pay.id,
-    billTo: clean(prof?.full_name || "Ibu bapa", 60) || "Ibu bapa",
-    billEmail: prof?.email || "alfirdauslearningkb@gmail.com",
+    billTo: clean(who.name || "Ibu bapa", 60) || "Ibu bapa",
+    billEmail: who.email || "alfirdauslearningkb@gmail.com",
     billPhone: phone,
     billSplitPayment: "0",
     billSplitPaymentArgs: "",
@@ -149,6 +163,69 @@ async function createBill(req: Request, userId: string, feeIds: string[]) {
   return json(req, { url: `${BASE}/${code}`, bill_code: code });
 }
 
+/* ---------- Pautan bayaran keluarga (tanpa log masuk) ---------- */
+async function linkOf(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
+  const { data } = await admin.from("family_pay_links").select("id,student_ids,expires_at,revoked").eq("token", token).maybeSingle();
+  if (!data || data.revoked || new Date(data.expires_at).getTime() < Date.now()) return null;
+  return data as { id: string; student_ids: string[] };
+}
+async function owedFees(sids: string[]) {
+  const { data } = await admin.from("fees").select("id,student_id,period,amount,status,fee_type")
+    .in("student_id", sids).neq("status", "dibayar").gt("amount", 0).order("period");
+  return (data ?? []) as Fee[];
+}
+const feeLabel = (f: Fee) => {
+  if (f.fee_type === "pendaftaran") return "Yuran pendaftaran";
+  const d = new Date(f.period + "T00:00:00");
+  return `Yuran ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+async function publicAction(req: Request, body: Record<string, unknown>) {
+  const token = String(body.token ?? "");
+  const link = await linkOf(token);
+  if (!link) return json(req, { error: "Pautan bayaran tidak sah atau telah tamat tempoh. Sila hubungi pihak pusat untuk pautan baharu." }, 404);
+  const { data: studs } = await admin.from("students").select("id,full_name,parent_name,parent_phone").in("id", link.student_ids);
+  const short = (n: string) => { const w = n.split(/\s+/); const i = w.findIndex((x, j) => j > 0 && /^(bin|binti|bt|b\.|a\/l|a\/p)$/i.test(x)); return (i > 0 ? w.slice(0, i) : w.slice(0, 3)).join(" "); };
+  const nameOf = new Map((studs ?? []).map((s) => [s.id, short(s.full_name)]));
+
+  if (body.action === "public_info") {
+    const { data: setting } = await admin.from("site_content").select("data").eq("key", "tetapan").maybeSingle();
+    const fees = await owedFees(link.student_ids);
+    return json(req, {
+      kids: link.student_ids.map((id) => nameOf.get(id)).filter(Boolean),
+      fees: fees.map((f) => ({ label: feeLabel(f), kid: nameOf.get(f.student_id) ?? "", amount: Number(f.amount) })),
+      total: Math.round(fees.reduce((t, f) => t + Number(f.amount), 0) * 100) / 100,
+      online: !!setting?.data?.online_pay && !!SECRET && !!CATEGORY,
+    });
+  }
+  if (body.action === "public_create") {
+    const { data: setting } = await admin.from("site_content").select("data").eq("key", "tetapan").maybeSingle();
+    if (!setting?.data?.online_pay) return json(req, { error: "Bayaran online belum diaktifkan oleh pihak pusat." }, 400);
+    if (!SECRET || !CATEGORY) return json(req, { error: "Bayaran online belum disediakan sepenuhnya. Sila hubungi pihak pusat." }, 503);
+    const fees = (await owedFees(link.student_ids)).slice(0, 24);
+    if (!fees.length) return json(req, { error: "Tiada tunggakan. Semua yuran telah dibayar." }, 409);
+    const ids = fees.map((f) => f.id).sort().join();
+    const amount = Math.round(fees.reduce((t, f) => t + Number(f.amount), 0) * 100) / 100;
+    const { data: recent } = await admin.from("fee_payments").select("*").eq("link_id", link.id).eq("status", "pending")
+      .gte("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()).order("created_at", { ascending: false }).limit(5);
+    const same = recent?.find((p) => p.bill_code && [...p.fee_ids].sort().join() === ids && Number(p.amount) === amount);
+    if (same) return json(req, { url: `${BASE}/${same.bill_code}`, bill_code: same.bill_code, reused: true });
+    const st = (studs ?? []).find((s) => s.parent_phone) ?? (studs ?? [])[0];
+    return await makeBill(req, fees, [...new Set(fees.map((f) => f.student_id))], { payer_id: null, link_id: link.id }, {
+      name: st?.parent_name || "Ibu bapa", email: "", phone: String(st?.parent_phone ?? ""),
+      returnUrl: `${SITE}/bayar/?t=${encodeURIComponent(token)}&r=1`, // param kedua: ToyyibPay mungkin tambah "?" sendiri
+    });
+  }
+  if (body.action === "public_verify") {
+    const billCode = String(body.bill_code ?? "");
+    const { data: pay } = await admin.from("fee_payments").select("link_id").eq("bill_code", billCode).maybeSingle();
+    if (!pay || pay.link_id !== link.id) return json(req, { error: "Bayaran tidak ditemui." }, 404);
+    return json(req, await settle(billCode));
+  }
+  return json(req, { error: "Tindakan tidak sah." }, 400);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return json(req, { error: "Kaedah tidak dibenarkan" }, 405);
@@ -164,6 +241,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
+    if (typeof body?.action === "string" && body.action.startsWith("public_")) return await publicAction(req, body);
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json(req, { error: "Sila log masuk semula." }, 401);

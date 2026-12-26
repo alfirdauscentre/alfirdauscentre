@@ -769,6 +769,7 @@
     },
 
     fees() {
+      if (onlinePay() && !S.payTokBusy) setTimeout(() => ensurePayTokens(true), 0);
       const feeM = S.d.fees.filter((f) => f.period === S.month);
       const paid = feeM.filter((f) => f.status === 'dibayar');
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
@@ -1293,8 +1294,13 @@
           <div class="lbl">${owed ? 'Belum dijelaskan' : 'Status yuran'}</div>
           <div class="amt">${owed ? rm(owed) : 'Tiada tunggakan'}</div>
           <div class="fee-msg">${owed ? (onlinePay() ? 'Bayar terus melalui perbankan online (FPX). Status yuran dikemas kini secara automatik sebaik bayaran berjaya.' : 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.') : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
-          ${owed && onlinePay() ? `<button class="btn block pay-btn" style="margin-top:14px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}Bayar semua online ${rm(owed)}</button>
-            <p class="pay-note">Perbankan online (FPX) melalui ToyyibPay. Tiada caj tambahan.</p>` : ''}
+          ${(() => { const kids = myKids(); const all = S.d.fees.filter((f) => f.status !== 'dibayar' && Number(f.amount) > 0 && kids.some((k) => k.id === f.student_id));
+            const nk = new Set(all.map((f) => f.student_id)).size;
+            return onlinePay() && nk > 1 ? `<button class="btn block pay-btn" style="margin-top:14px" data-act="payOnline" data-all="1">${icon('coin')}Bayar semua anak (${nk}) ${rm(sum(all, (f) => f.amount))}</button>
+            <p class="pay-note">Satu bayaran untuk semua tunggakan anak-anak.</p>` : ''; })()}
+          ${owed && onlinePay() ? (() => { const multi = myKids().filter((k) => S.d.fees.some((f) => f.student_id === k.id && f.status !== 'dibayar' && Number(f.amount) > 0)).length > 1;
+            return `<button class="btn block ${multi ? 'ghost ' : ''}pay-btn" style="margin-top:10px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}${multi ? `Bayar ${esc(c.full_name.split(' ')[0])} sahaja` : 'Bayar semua online'} ${rm(owed)}</button>
+            <p class="pay-note">Perbankan online (FPX) melalui ToyyibPay. Tiada caj tambahan.</p>`; })() : ''}
           ${owed && !onlinePay() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
         </div>
         <h2 class="sec-title fancy">Sejarah yuran</h2>
@@ -2074,8 +2080,27 @@
     const nm = parentName(fam[0]);
     const lines = owe.map((f) => `• ${stuName(f.student_id)}: ${feeLabel(f)}, ${rm(f.amount)}`);
     return `Assalamualaikum${nm ? ' ' + nm : ' tuan/puan'}.\n\nPeringatan mesra yuran Al Firdaus Learning Centre:\n${lines.join('\n')}\n\nJumlah: ${rm(sum(owe, (f) => f.amount))}\n\n`
-      + (onlinePay() ? `Bayar online (FPX) melalui Portal Ibu Bapa:\n${PORTAL_IBUBAPA}\n\n` : '')
+      + (onlinePay() ? (payLinkOf(fam) ? `Bayar semua sekali secara online (FPX), tanpa perlu log masuk:\n${payLinkOf(fam)}\n\n` : `Bayar online (FPX) melalui Portal Ibu Bapa:\n${PORTAL_IBUBAPA}\n\n`) : '')
       + `Untuk bayaran tunai atau pertanyaan, hubungi ${CONTACT.phone}. Abaikan mesej ini jika sudah membayar. Terima kasih.`;
+  }
+  // Pautan bayar keluarga (tanpa log masuk), dijana oleh pangkalan data untuk pentadbir.
+  const famKey = (fam) => fam.map((x) => x.id).sort().join(',');
+  const PAY_URL = 'https://alfirdauscentre.com/bayar/?t=';
+  const payLinkOf = (fam) => (S.payTok && S.payTok[famKey(fam)] ? PAY_URL + S.payTok[famKey(fam)] : '');
+  async function ensurePayTokens(redraw) {
+    if (!isAdmin() || !onlinePay() || S.payTokBusy) return;
+    S.payTok = S.payTok || {};
+    const owing = new Set(S.d.fees.filter((f) => f.status !== 'dibayar' && Number(f.amount) > 0).map((f) => f.student_id));
+    const need = families().filter((g) => g.some((x) => owing.has(x.id)) && !S.payTok[famKey(g)]);
+    if (!need.length) return;
+    S.payTokBusy = true;
+    try {
+      for (let i = 0; i < need.length; i += 400) {
+        const r = await q(sb.rpc('family_pay_tokens', { p_groups: need.slice(i, i + 400).map((g) => g.map((x) => x.id)) }));
+        (r || []).forEach((x) => { S.payTok[x.k] = x.t; });
+      }
+    } catch (e) { console.warn('Pautan bayar', e); } finally { S.payTokBusy = false; }
+    if (redraw && S.tab === 'fees') render();
   }
   const remindLink = (fam) => { const ph = parentPhone(fam.find((x) => parentPhone(x)) || fam[0]); const t = remindText(fam); return ph && t ? `https://wa.me/${ph}?text=${encodeURIComponent(t)}` : ''; };
 
@@ -2604,7 +2629,8 @@
     },
     remindStart() { S.remindI = 0; S.remindDone = 0; remindStep(); },
     remindNext(el) { S.remindOpened = false; if (el.dataset.sent) S.remindDone++; S.remindI++; remindStep(); },
-    feeRemindAll() {
+    async feeRemindAll() {
+      if (onlinePay() && isAdmin()) { toast('Menyediakan pautan bayaran…'); await ensurePayTokens(false); }
       const fams = families();
       const extra = S.d.students.filter((x) => x.status !== 'aktif').map((x) => [x]);
       const rows = [...fams, ...extra].map((g) => ({ g, t: remindText(g), l: remindLink(g) })).filter((r) => r.t);
@@ -2623,8 +2649,9 @@
       if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran pendaftaran dipadam')) { await refresh('fees'); refreshSheet(); }
     },
     async payOnline(el) {
+      const kidIds = el.dataset.all ? myKids().map((k) => k.id) : [el.dataset.sid];
       const ids = el.dataset.fid ? [el.dataset.fid]
-        : S.d.fees.filter((f) => f.student_id === el.dataset.sid && f.status !== 'dibayar').map((f) => f.id);
+        : S.d.fees.filter((f) => kidIds.includes(f.student_id) && f.status !== 'dibayar' && Number(f.amount) > 0).map((f) => f.id);
       if (!ids.length) return;
       el.disabled = true; const label = el.innerHTML; el.textContent = 'Menyediakan bayaran…';
       try {
