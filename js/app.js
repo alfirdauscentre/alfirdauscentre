@@ -789,11 +789,12 @@
         ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
         ${unpaid.length ? `<div style="margin:10px 16px 0"><button class="btn wa block" data-act="feeRemindAll">${WA_ICON}Peringatan yuran WhatsApp</button></div>` : ''}
         ${feeReport()}${sibBlock()}
-        <div class="pay-card"><div class="grow"><b>${icon('coin')}Bayaran online (ToyyibPay FPX)</b>
+        ${onlinePay() ? `        <div class="pay-card"><div class="grow"><b>${icon('coin')}Bayaran online (ToyyibPay FPX)</b>
           <small>${onlinePay() ? `Aktif. Ibu bapa boleh bayar dari portal dan yuran ditanda secara automatik.${paid.filter((f) => f.paid_via === 'online').length ? ` ${paid.filter((f) => f.paid_via === 'online').length} bayaran online bulan ini.` : ''}` : 'Tidak aktif. Ibu bapa diminta menghubungi pusat untuk membayar.'}</small></div>
-          <button class="btn ${onlinePay() ? 'ghost' : ''} sm" data-act="onlineToggle">${onlinePay() ? 'Matikan' : 'Hidupkan'}</button></div>
+          <button class="btn ${onlinePay() ? 'ghost' : ''} sm" data-act="onlineToggle">${onlinePay() ? 'Matikan' : 'Hidupkan'}</button></div>` : ''}
         ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
+        ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">Bayaran tunai sahaja. <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan bayaran online</button></p>` : ''}
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
     },
 
@@ -2176,7 +2177,7 @@
         <tbody>${progs.map((k) => tr(label[k] || k, feeM.filter((f) => progOf(f) === k))).join('')}</tbody><tfoot>${tr('<b>Jumlah</b>', feeM)}</tfoot></table></div>
       <h3 class="rep-h">Kaedah bayaran</h3>
       <div class="rep-pills"><span>Tunai / pindahan <b>${rm(sumOf(paid.filter((f) => f.paid_via !== 'online')))}</b> · ${paid.filter((f) => f.paid_via !== 'online').length} bayaran</span>
-        <span>Online (FPX) <b>${rm(sumOf(paid.filter((f) => f.paid_via === 'online')))}</b> · ${paid.filter((f) => f.paid_via === 'online').length} bayaran</span>
+        ${onlinePay() || paid.some((f) => f.paid_via === 'online') ? `<span>Online (FPX) <b>${rm(sumOf(paid.filter((f) => f.paid_via === 'online')))}</b> · ${paid.filter((f) => f.paid_via === 'online').length} bayaran</span>` : ''}
         ${feeM.some((f) => Number(f.discount) > 0) ? `<span>Diskaun diberi <b>${rm(sum(feeM, (f) => Number(f.discount || 0)))}</b></span>` : ''}</div>` : '<p class="hint">Tiada yuran untuk bulan ini.</p>'}
       <h3 class="rep-h">6 bulan terakhir</h3>
       <div class="tbl-wrap"><table class="rep-tbl"><thead><tr><th>Bulan</th><th class="num">Dijana</th><th class="num">Dikutip</th><th class="num">Tertunggak</th><th class="num">%</th></tr></thead>
