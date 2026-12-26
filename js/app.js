@@ -225,6 +225,7 @@
   }
   function closeSheet() {
     if (S.sheet?.type === 'enroll') { stopCamera(); enroll = null; }
+    if (S.sheet?.type === 'selfScan') stopSelfScan();
     if (S.sheet?.type === 'quickRec' && S.sscan) { SS.paused = false; SS.buf = []; SS.until = Date.now() + 1200; setTimeout(() => { if (S.sscan) { sscanSide(); kMsg('Sila hadapkan muka ke kamera'); } }, 0); }
     S.sheet = null;
     $('#sheet').hidden = true;
@@ -1504,19 +1505,79 @@
     if (document.visibilityState === 'visible' && K.run && !K.lock) navigator.wakeLock?.request('screen').then((l) => { K.lock = l; }).catch(() => {});
   });
 
+  /* Imbasan muka guru dari telefon sendiri (masuk / keluar) */
+  const MS = { run: false, timer: null, buf: [], busy: false, mode: 'masuk' };
+  async function openSelfScan(mode) {
+    MS.mode = mode === 'keluar' ? 'keluar' : 'masuk';
+    openSheet(MS.mode === 'keluar' ? 'Imbas keluar' : 'Imbas masuk', `<p class="s" style="margin:0 0 8px">Hadapkan muka ke kamera hadapan. Rekod disimpan secara automatik bila muka anda dikenali.</p>
+      <div class="k-cam sm ${MS.mode === 'keluar' ? 'mode-out' : 'mode-in'}" style="margin:6px auto 0"><video id="msVideo" playsinline muted autoplay></video><div class="k-ring" id="msRing"></div>
+        <span class="k-badge">${MS.mode === 'keluar' ? 'IMBAS KELUAR' : 'IMBAS MASUK'}</span></div>
+      <p class="hint" id="msMsg" role="status" style="text-align:center;margin:12px 0 4px;font-size:15px">Memuatkan kamera dan pengecaman muka…</p>
+      <p class="hint" style="text-align:center">Gambar tidak disimpan. Muka hanya dibandingkan dengan data muka anda sendiri.</p>`, { type: 'selfScan' });
+    MS.run = true; MS.buf = []; MS.busy = false;
+    try { await Promise.all([loadFace(), startCamera($('#msVideo'))]); }
+    catch (e) { msMsg(e.message || 'Kamera tidak dapat dibuka. Benarkan akses kamera dalam tetapan pelayar.', 'bad'); MS.run = false; return; }
+    if (!MS.run || S.sheet?.type !== 'selfScan') { stopSelfScan(); return; }
+    msMsg('Hadapkan muka ke kamera'); msLoop();
+  }
+  function msMsg(t, cls = '') { const m = $('#msMsg'); if (m) { m.textContent = t; m.className = 'hint ' + cls; } const r = $('#msRing'); if (r) r.className = 'k-ring ' + cls; }
+  function stopSelfScan() { MS.run = false; clearTimeout(MS.timer); stopCamera(); }
+  async function msLoop() {
+    if (!MS.run) return;
+    if (S.sheet?.type !== 'selfScan' || !$('#msVideo')) { stopSelfScan(); return; }
+    if (!MS.busy) {
+      try {
+        const r = await scanFace($('#msVideo'));
+        if (!MS.run) return;
+        if (r.n === 0) { MS.buf = []; msMsg('Hadapkan muka ke kamera'); }
+        else if (r.n > 1) { MS.buf = []; msMsg('Seorang sahaja di hadapan kamera', 'warn'); }
+        else if (r.far) { MS.buf = []; msMsg('Dekatkan muka ke kamera', 'warn'); }
+        else {
+          if (MS.buf.length && fdist(MS.buf[MS.buf.length - 1], r.desc) > 0.45) MS.buf = [];
+          MS.buf.push(r.desc); msMsg('Tahan sebentar…', 'busy');
+          if (MS.buf.length >= 3) { const d = avgDesc(MS.buf); MS.buf = []; await msSubmit(d); }
+        }
+      } catch (e) { console.error(e); }
+    }
+    if (MS.run) MS.timer = setTimeout(msLoop, 300);
+  }
+  async function msSubmit(desc) {
+    MS.busy = true;
+    try {
+      const { data, error } = await sb.rpc('teacher_self_face', { p_action: MS.mode, p_data: Array.from(desc) });
+      if (error) throw error;
+      if (!data.matched) { msMsg('Muka tidak sepadan dengan muka yang didaftar. Cuba lagi, atau daftar semula muka.', 'bad'); await new Promise((r) => setTimeout(r, 2500)); MS.busy = false; return; }
+      const time = data.at ? klClock(data.at) : '';
+      try { navigator.vibrate?.(150); } catch { /* abaikan */ }
+      stopSelfScan(); closeSheet();
+      await refresh('tattToday');
+      render();
+      if (data.action === 'masuk') {
+        toast(`Selamat datang, ${honor(firstName(S.profile?.full_name) || '', myGender()) || myTitle()}. Masuk ${time}.`);
+        try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* abaikan */ }
+        scheduleClaimReminder();
+      } else if (data.action === 'keluar') {
+        toast(`Keluar ${time}. Sila isi tuntutan hari ini.`);
+        if (!claimedToday()) claimNowSheet();
+      } else if (data.action === 'sudah_masuk') toast(`Anda sudah imbas masuk pada ${time}.`);
+      else if (data.action === 'belum_masuk') toast('Anda belum imbas masuk hari ini.', true);
+    } catch (e) { msMsg(friendly(e), 'bad'); await new Promise((r) => setTimeout(r, 2500)); MS.busy = false; }
+  }
+
   /* Pendaftaran muka (pentadbir) */
   const ENROLL_N = 3;
   let enroll = null;
   async function startEnroll(id, kind = 'teacher', queue = null) {
-    const who = kind === 'student' ? byId(S.d.students, id) : byId(S.d.teachers, id);
+    const who = kind === 'student' ? byId(S.d.students, id) : kind === 'self' ? myTeacher() : byId(S.d.teachers, id);
     if (!who) return;
     enroll = { id, kind, samples: [], queue };
     const name = who.full_name;
     const consent = kind === 'student'
       ? `Ibu bapa atau penjaga <strong>${esc(name)}</strong> telah memberi kebenaran ciri muka anak digunakan untuk merekod kehadiran. Gambar tidak disimpan, dan data muka boleh dipadam bila-bila masa.`
+      : kind === 'self' ? 'Saya bersetuju ciri muka saya digunakan untuk merekod kehadiran saya. Gambar tidak disimpan, dan data muka boleh dipadam bila-bila masa.'
       : `${esc(name)} bersetuju ciri mukanya digunakan untuk merekod kehadiran. Gambar tidak disimpan, dan data muka boleh dipadam bila-bila masa.`;
     const left = queue ? queue.length : 0;
-    openSheet(kind === 'student' ? 'Daftar muka pelajar' : 'Daftar muka guru', `${queue ? `<p class="s" style="margin:0 0 4px">Berturut-turut: ${left} lagi selepas ini</p>` : ''}
+    openSheet(kind === 'student' ? 'Daftar muka pelajar' : kind === 'self' ? 'Daftar muka saya' : 'Daftar muka guru', `${queue ? `<p class="s" style="margin:0 0 4px">Berturut-turut: ${left} lagi selepas ini</p>` : ''}
       <p class="s">Daftar muka <strong>${esc(name)}</strong>. Ambil ${ENROLL_N} sampel: pandang terus, kemudian toleh sedikit ke kiri, dan ke kanan.</p>
       <label class="check"><input type="checkbox" id="consent"${S.consentKeep && kind === 'student' && queue ? ' checked' : ''}><span>${consent}</span></label>
       <div class="k-cam sm"><video id="eVideo" playsinline muted autoplay></video><div class="k-ring" id="eRing"></div></div>
@@ -1825,12 +1886,19 @@
     if (!t) return '';
     const a = myAttToday();
     const remind = a && !claimedToday();
+    const face = (S.d.tfaces || []).some((f) => f.teacher_id === t.id);
+    const btn = face
+      ? (!a ? `<button class="btn" data-act="selfScan" data-m="masuk">${icon('user')}Imbas masuk</button>`
+        : !a.clock_out ? `<button class="btn gold" data-act="selfScan" data-m="keluar">${icon('user')}Imbas keluar</button>` : '<span class="badge ok">Selesai</span>')
+      : (!a ? '<button class="btn" data-act="selfClock" data-a="masuk">Sahkan hadir</button>'
+        : !a.clock_out ? '<button class="btn gold" data-act="selfClock" data-a="keluar">Pulang</button>' : '<span class="badge ok">Selesai</span>');
     return `<div class="myatt${a ? (a.clock_out ? ' done' : ' in') : ''}">
         <div class="grow"><b>Kehadiran saya hari ini</b>
-          <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : 'Belum disahkan. Tekan "Sahkan hadir" bila tiba di kelas.'}</small></div>
-        ${!a ? '<button class="btn" data-act="selfClock" data-a="masuk">Sahkan hadir</button>'
-          : !a.clock_out ? '<button class="btn gold" data-act="selfClock" data-a="keluar">Pulang</button>' : '<span class="badge ok">Selesai</span>'}
+          <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : face ? 'Tekan "Imbas masuk" bila tiba di kelas.' : 'Belum disahkan. Tekan "Sahkan hadir" bila tiba di kelas.'}</small></div>
+        ${btn}
       </div>
+      ${face ? `<div class="myatt-face ok">${icon('check')}<span>Muka anda sudah didaftar. Imbas dari telefon sendiri, di mana-mana.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
+        : `<button class="myatt-face" data-act="selfEnroll">${icon('user')}<span><b>Daftar muka saya</b><small>Sekali sahaja, kira-kira 30 saat. Selepas itu imbas masuk dan keluar dari telefon sendiri.</small></span><span aria-hidden="true">›</span></button>`}
       ${remind ? `<button class="remind-card" data-act="claimNow"><b>🔔 Jangan lupa isi tuntutan hari ini</b><small>${a.clock_out ? 'Anda sudah pulang tetapi tuntutan hari ini belum diisi.' : 'Isi tuntutan sebelum pulang. Tekan di sini.'}</small></button>` : ''}`;
   }
   function claimNowSheet() {
@@ -2423,10 +2491,12 @@
       const stu = kind === 'student';
       const tbl = stu ? 'student_faces' : 'teacher_faces', col = stu ? 'student_id' : 'teacher_id';
       const rows = enroll.samples.map((d) => ({ [col]: id, descriptor: d, consent_at: consent }));
-      const ok = await run(async () => {
-        await q(sb.from(tbl).delete().eq(col, id));
-        await q(sb.from(tbl).insert(rows));
-      }, stu ? `Muka ${stuName(id)} didaftarkan` : 'Muka guru didaftarkan');
+      const ok = kind === 'self'
+        ? await run(() => q(sb.rpc('teacher_self_face', { p_action: 'daftar', p_data: enroll.samples.map((d) => Array.from(d)) })), 'Muka anda didaftarkan. Kini boleh imbas masuk dan keluar.')
+        : await run(async () => {
+          await q(sb.from(tbl).delete().eq(col, id));
+          await q(sb.from(tbl).insert(rows));
+        }, stu ? `Muka ${stuName(id)} didaftarkan` : 'Muka guru didaftarkan');
       if (ok) {
         if (stu) S.consentKeep = true;
         await refresh(stu ? 'sfaces' : 'tfaces');
@@ -2485,6 +2555,8 @@
       } catch (e) { fail(e); el.disabled = false; }
     },
     claimNow() { claimNowSheet(); },
+    selfEnroll() { const t = myTeacher(); if (t) startEnroll(t.id, 'self'); },
+    selfScan(el) { openSelfScan(el.dataset.m); },
     async claimApprove(el) {
       if (await run(() => q(sb.from('teacher_claims').update({ status: 'belum', reviewed_at: new Date().toISOString() }).eq('id', el.dataset.id).eq('status', 'menunggu')), 'Tuntutan diluluskan')) { await refresh('claims'); render(); }
     },
@@ -3043,7 +3115,7 @@
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
-      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday');
+      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();

@@ -1110,3 +1110,12 @@ a.wa-remind-a.sent{opacity:.6}
 .k-cam.mode-out .k-badge{background:#B8860B}
 .k-cam.mode-out{box-shadow:0 0 0 5px #F0C557}
 .k-cam.mode-in{box-shadow:0 0 0 5px #3FBF7F}
+/* Daftar / imbas muka guru sendiri */
+.myatt-face{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:12px 14px;border-radius:14px;border:1px dashed var(--line);cursor:pointer;font-size:13px;color:var(--mut)}
+.myatt-face svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9}
+.myatt-face b{display:block;color:var(--ink,inherit);font-size:14.5px}
+.myatt-face small{display:block}
+.myatt-face > span:nth-of-type(1){flex:1}
+.myatt-face.ok{cursor:default;border-style:solid;color:var(--g6,#1E8F52)}
+.myatt-face .link{all:unset;cursor:pointer;margin-left:auto;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:var(--mut);white-space:nowrap}
+body.dark .myatt-face b{color:#fff}
