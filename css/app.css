@@ -1149,3 +1149,39 @@ body.dark .myatt-face b{color:#fff}
 .fee-grp{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:18px 16px 6px}
 .fee-grp span{font-weight:700;font-size:14px}
 .fee-grp small{font-size:12.5px;color:var(--mut)}
+
+/* =====================================================================
+   Portal ibu bapa: latar gading dengan corak geometri Islam halus,
+   jalur hijau di atas dan sinar emas lembut
+   ===================================================================== */
+body.parent {
+  --paper: #F6F2E8;
+  --line: #E7E0CE;
+  --shadow: 0 1px 2px rgba(40, 32, 10, .05), 0 10px 28px -14px rgba(40, 32, 10, .22);
+  background-color: #F6F2E8;
+  background-image:
+    linear-gradient(180deg, rgba(0, 61, 30, .96) 0, rgba(0, 61, 30, .9) 150px, rgba(0, 61, 30, 0) 420px),
+    radial-gradient(900px 520px at 100% 0, rgba(201, 151, 31, .22), transparent 65%),
+    radial-gradient(900px 700px at -10% 100%, rgba(181, 134, 38, .14), transparent 60%),
+    radial-gradient(700px 600px at 110% 70%, rgba(11, 122, 62, .08), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23B58626' stroke-width='1' opacity='.10'%3E%3Cpath d='M36 6l8.5 21.5L66 36l-21.5 8.5L36 66l-8.5-21.5L6 36l21.5-8.5z'/%3E%3Crect x='21' y='21' width='30' height='30' transform='rotate(45 36 36)'/%3E%3Ccircle cx='36' cy='36' r='5'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  background-size: 100% 520px, auto, auto, auto, 72px 72px;
+  background-attachment: scroll, fixed, fixed, fixed, fixed;
+}
+body.parent .tile,
+body.parent .panel,
+body.parent .tl-card,
+body.parent .card {
+  background: rgba(255, 255, 255, .92);
+  border-color: rgba(181, 134, 38, .18);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: saturate(1.2) blur(6px);
+  backdrop-filter: saturate(1.2) blur(6px);
+}
+body.parent .tile { border-top: 3px solid rgba(181, 134, 38, .55); }
+body.parent .tile.t-green { border-top-color: rgba(11, 122, 62, .65); }
+body.parent .tile.t-blue { border-top-color: rgba(60, 110, 155, .6); }
+body.parent .tile.t-red { border-top-color: rgba(179, 64, 47, .6); }
+body.parent .sec-title { color: #5B4A1E; }
+body.parent .sec-title::after { background: linear-gradient(90deg, rgba(181, 134, 38, .5), transparent); }

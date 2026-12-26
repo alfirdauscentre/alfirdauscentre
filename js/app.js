@@ -515,6 +515,7 @@
     const views = admin ? ADMIN_VIEWS : staff ? USTAZ_VIEWS : PARENT_VIEWS;
     if (!views[S.tab]) S.tab = 'home';
     document.body.classList.toggle('dark', staff);
+    document.body.classList.toggle('parent', !staff);
     const y = window.scrollY;
     if (staff) { renderStaffShell(admin, tabs, views); window.scrollTo(0, y); return; }
     app.innerHTML = `<div class="shell">
@@ -1227,7 +1228,13 @@
     const n = Math.round((parseDate(today()) - parseDate(d)) / 86400000);
     return n <= 0 ? 'Hari ini' : n === 1 ? 'Semalam' : `${n} hari lalu`;
   };
-  const firstName = (n) => { const w = String(n || '').trim().split(/\s+/)[0] || ''; return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ''; };
+  // "TUAN MOHAMMAD ZAMRI" -> "Tuan Mohammad"; "AMINAH BINTI ALI" -> "Aminah"
+  const firstName = (n) => {
+    const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '');
+    const ws = String(n || '').trim().split(/\s+/).filter(Boolean);
+    if (ws.length > 1 && /^(tuan|puan|encik|en\.?|cik|haji|hj\.?|hajah|hjh\.?|dr\.?|prof\.?|datuk|dato'?|datin)$/i.test(ws[0])) return `${cap(ws[0])} ${cap(ws[1])}`;
+    return cap(ws[0] || '');
+  };
   function ring(val, max, big, small) {
     const r = 38; const c = 2 * Math.PI * r; const f = max ? Math.min(1, val / max) : 0;
     return `<div class="ring" role="img" aria-label="${esc(big)} ${esc(small)}"><svg viewBox="0 0 92 92"><circle class="trk" cx="46" cy="46" r="${r}" fill="none" stroke-width="8"/>
