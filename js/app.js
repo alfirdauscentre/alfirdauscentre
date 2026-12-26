@@ -140,7 +140,7 @@
     sc: async () => { S.d.sc = await q(sb.from('student_classes').select('student_id,halaqah_id')); },
     halaqah: async () => { S.d.halaqah = await q(sb.from('halaqah').select('*').order('name')); },
     guardians: async () => { S.d.guardians = await q(sb.from('student_guardians').select('*')); },
-    profiles: async () => { S.d.profiles = await q(sb.from('profiles').select('id,full_name,email,phone,role').order('full_name')); },
+    profiles: async () => { S.d.profiles = await q(sb.from('profiles').select('id,full_name,email,phone,role,gender,staff_request,created_at').order('full_name')); },
     juz: async () => { S.d.juz = await q(sb.from('juz_progress').select('*')); },
     attendance: async () => { S.d.attendance = await q(sb.from('attendance').select('*').gte('attended_on', addDays(-60))); },
     hafazan: async () => {
@@ -396,6 +396,7 @@
 
   function renderAuth() {
     const reg = S.authMode === 'up';
+    const forgot = S.authMode === 'lupa';
     const staffPortal = PORTAL === 'pusat';
     const demos = (cfg.DEMO || []).filter((d) => !d.portal || d.portal === PORTAL);
     app.innerHTML = `<div class="auth front">
@@ -414,19 +415,28 @@
           <button type="button" data-act="authMode" data-mode="in" aria-pressed="${!reg}">Log masuk</button>
           <button type="button" data-act="authMode" data-mode="up" aria-pressed="${reg}">${staffPortal ? 'Daftar staf' : 'Daftar ibu bapa'}</button>
         </div>
-        <form data-form="auth" novalidate>
+        ${forgot ? `<form data-form="forgot" novalidate>
+          <p class="note" style="margin:14px 0 0;text-align:left">Masukkan e-mel akaun anda. Kami akan menghantar pautan untuk menetapkan kata laluan baharu.</p>
+          <label class="f"><span>E-mel</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" required></label>
+          ${S.notice ? `<p class="msg" role="status">${esc(S.notice)}</p>` : ''}
+          <button class="btn block" type="submit">Hantar pautan</button>
+          <button class="btn ghost block" type="button" data-act="authMode" data-mode="in" style="margin-top:8px">Kembali ke log masuk</button>
+        </form>` : `<form data-form="auth" novalidate>
           ${reg ? `<label class="f"><span>Nama penuh</span><input name="full_name" autocomplete="name" required></label>` : ''}
+          ${reg && staffPortal ? `<div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="cth. 012-345 6789"></label>
+            <label class="f"><span>Panggilan</span><select name="gender" required><option value="">Pilih</option><option value="L">Ustaz (lelaki)</option><option value="P">Ustazah (perempuan)</option></select></label></div>` : ''}
           <label class="f"><span>E-mel</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" required></label>
           <label class="f"><span>Kata laluan</span><input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" minlength="8" required></label>
+          ${reg ? '<p class="hint" style="margin-top:-4px">Sekurang-kurangnya 8 aksara.</p>' : '<button type="button" class="link-btn" data-act="authMode" data-mode="lupa">Lupa kata laluan?</button>'}
           ${S.notice ? `<p class="msg" role="status">${esc(S.notice)}</p>` : ''}
           <button class="btn block" type="submit">${reg ? 'Daftar akaun' : 'Log masuk'}</button>
-        </form>
+        </form>`}
         ${!reg && demos.length ? `<div class="demo">
           <p class="demo-title">Cuba demo, tekan untuk terus masuk</p>
           ${demos.map((d) => `<button type="button" class="btn ${staffPortal ? '' : 'gold'} block" data-act="demo" data-i="${cfg.DEMO.indexOf(d)}">${esc(d.label)}</button>`).join('')}
         </div>` : ''}
         <p class="note">${staffPortal
-          ? (reg ? 'Untuk ustaz / ustazah dan staf. Selepas mendaftar, pentadbir akan menetapkan peranan anda.' : 'Belum ada akaun? Pilih “Daftar staf”, kemudian minta pentadbir menetapkan peranan anda.')
+          ? (reg ? 'Untuk ustaz / ustazah. Selepas mendaftar dan mengesahkan e-mel, pentadbir akan meluluskan akaun anda.' : 'Ustaz / ustazah baharu? Pilih “Daftar staf”. Akaun aktif selepas diluluskan pentadbir.')
           : (reg ? 'Akaun ini untuk ibu bapa atau penjaga. Selepas mendaftar, pihak pusat akan memautkan akaun anda kepada anak anda.' : 'Belum ada akaun? Pilih “Daftar ibu bapa”.')}</p>
         <p class="note"><a href="${portalUrl(staffPortal ? 'ibubapa' : 'pusat')}">${staffPortal ? 'Ibu bapa? Buka Portal Ibu Bapa' : 'Pihak pusat? Buka Portal Pihak Pusat'}</a></p>
       </div></div>`;
@@ -462,7 +472,26 @@
         <button class="btn" data-act="reload">Cuba lagi</button> <button class="btn ghost" data-act="logout">Log keluar</button></div></div>`;
       return;
     }
+    if (S.recovery) {
+      app.innerHTML = `<div class="center"><form data-form="newpass" style="max-width:340px;width:100%;text-align:left" novalidate>
+        <strong style="color:var(--ink);font-size:18px">Tetapkan kata laluan baharu</strong>
+        <p style="margin:6px 0 4px">${esc(S.profile?.email || '')}</p>
+        <label class="f"><span>Kata laluan baharu</span><input name="p1" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label class="f"><span>Ulang kata laluan</span><input name="p2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="btn block" type="submit" style="margin-top:12px">Simpan kata laluan</button></form></div>`;
+      return;
+    }
     const staffSide = isStaff() || isKiosk();
+    if (PORTAL === 'pusat' && !staffSide && S.profile?.staff_request) {
+      app.innerHTML = `<div class="center"><div style="max-width:360px">
+        <img src="icons/logo.svg" width="64" height="64" alt="" style="margin-bottom:10px">
+        <strong style="color:var(--ink);font-size:19px">Menunggu kelulusan pentadbir</strong>
+        <p style="margin:8px 0 16px">Terima kasih${S.profile?.full_name ? ', ' + esc(S.profile.full_name) : ''}. Akaun anda (${esc(S.profile?.email || '')}) telah didaftarkan. Pentadbir akan meluluskannya tidak lama lagi.</p>
+        <button class="btn block" data-act="reload">Semak semula</button>
+        <a class="btn wa block" style="margin-top:10px" target="_blank" rel="noopener" href="${waLink(`Assalamualaikum, saya ${S.profile?.full_name || ''} telah mendaftar akaun staf (${S.profile?.email || ''}). Mohon diluluskan.`)}">${WA_ICON}Maklumkan pentadbir</a>
+        <button class="btn ghost block" style="margin-top:10px" data-act="logout">Log keluar</button></div></div>`;
+      return;
+    }
     if ((PORTAL === 'pusat') !== staffSide) {
       const other = staffSide ? 'pusat' : 'ibubapa';
       app.innerHTML = `<div class="center"><div style="max-width:340px">
@@ -659,6 +688,8 @@
       const pendR = pendingReads(t, '');
       if (pendR.length) att.push(['book', 'warn', `${pendR.length} pelajar hadir hari ini belum direkod bacaan`, pendR.slice(0, 2).map((x) => x.full_name).join(', ') + (pendR.length > 2 ? '…' : ''), 'data-act="nav" data-tab="rekod" data-r="hadir"']);
       const claimWait = (S.d.claims || []).filter((c) => c.status === 'menunggu');
+      const staffReq = admin ? (S.d.profiles || []).filter((p) => p.staff_request && p.role === 'penjaga').length : 0;
+      if (staffReq) att.push(['user', 'warn', `${staffReq} permohonan staf baharu`, 'Luluskan di Pengguna & peranan', 'data-act="nav" data-tab="users"']);
       if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
       const claimOwe = (S.d.claims || []).filter((c) => c.status === 'belum' && c.work_date >= m);
       if (admin && claimOwe.length) att.push(['clock', 'info', `Tuntutan guru belum dibayar ${rm(sum(claimOwe, (c) => c.amount))}`, `${claimOwe.length} sesi bulan ini`, 'data-act="nav" data-tab="tuntutan"']);
@@ -841,7 +872,13 @@
         <div class="panel" id="parentList">${parentRows(list, parents.length)}</div>
         <p class="hint" style="margin:10px 16px 0">Ibu bapa mendaftar sendiri di Portal Ibu Bapa. Tekan <b>Ubah</b> untuk menukar nama, telefon atau anak yang dipautkan.</p>`;
     },
-    users() { return `<div class="page-head"><h1>Pengguna dan peranan</h1></div><div class="panel pad">
+    users() { const reqs = S.d.profiles.filter((p) => p.staff_request && p.role === 'penjaga');
+      return `<div class="page-head"><h1>Pengguna dan peranan</h1></div>
+      ${reqs.length ? `<h2 class="sec-title">Permohonan staf baharu (${reqs.length})</h2><div class="panel">${reqs.map((p) => `<div class="row" style="flex-wrap:wrap;gap:8px 12px"><div class="grow"><div class="t">${esc(honor(p.full_name || 'Tanpa nama', p.gender))}</div>
+          <div class="s">${esc([p.email, p.phone].filter(Boolean).join(' · '))}${p.created_at ? ` · daftar ${esc(fmtDate(p.created_at.slice(0, 10)))}` : ''}</div></div>
+          <div class="row-btns"><button class="btn sm" data-act="staffOk" data-id="${p.id}">Luluskan sebagai ${titleOf(p.gender)}</button><button class="btn ghost sm" data-act="staffNo" data-id="${p.id}">Tolak</button></div></div>`).join('')}</div>
+        <p class="hint" style="margin:6px 16px 0">Luluskan = peranan Ustaz / ustazah ditetapkan, dan rekod guru dicipta serta dipautkan secara automatik.</p>` : ''}
+      <div class="panel pad">
           <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini. Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.</p>
           <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
             ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
@@ -2429,6 +2466,15 @@
     tab(el) { S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
     authMode(el) { S.authMode = el.dataset.mode; S.notice = ''; renderAuth(); },
+    async staffOk(el) {
+      const p = byId(S.d.profiles, el.dataset.id);
+      if (!confirm(`Luluskan ${p?.full_name || p?.email} sebagai ${titleOf(p?.gender)}? Rekod guru akan dicipta dan dipautkan.`)) return;
+      if (await run(() => q(sb.rpc('approve_staff', { target: el.dataset.id, p_role: 'ustaz' })), 'Diluluskan. Rekod guru dicipta dan dipautkan.')) { await refresh('profiles', 'teachers'); render(); }
+    },
+    async staffNo(el) {
+      if (!confirm('Tolak permohonan ini? Akaun kekal tetapi tiada akses ke sistem pusat. Anda boleh memadamnya kemudian.')) return;
+      if (await run(() => q(sb.rpc('reject_staff', { target: el.dataset.id })), 'Permohonan ditolak')) { await refresh('profiles'); render(); }
+    },
     close() { closeSheet(); },
     kioskOpen() { S.kiosk = true; closeSheet(); render(); },
     kMode(el) { kSetMode(el.dataset.m); },
@@ -2837,17 +2883,39 @@
       const data = { ...(S.d.tetapan || {}), sib_disc: v };
       if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), v ? `Diskaun adik-beradik ${rm(v)} disimpan` : 'Diskaun adik-beradik dimatikan')) { await refresh('tetapan'); keepOpen(render); }
     },
+    async forgot(f) {
+      const email = val(new FormData(f), 'email');
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Masukkan e-mel yang sah.', true); return; }
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      if (error) throw error;
+      S.notice = 'Jika e-mel ini berdaftar, pautan menetapkan kata laluan baharu telah dihantar. Semak e-mel anda (termasuk folder Spam).';
+      renderAuth();
+    },
+    async newpass(f) {
+      const fd = new FormData(f); const a = String(fd.get('p1') || ''), b = String(fd.get('p2') || '');
+      if (a.length < 8) { toast('Kata laluan sekurang-kurangnya 8 aksara.', true); return; }
+      if (a !== b) { toast('Kedua-dua kata laluan tidak sama.', true); return; }
+      const { error } = await sb.auth.updateUser({ password: a });
+      if (error) throw error;
+      S.recovery = false; toast('Kata laluan baharu disimpan.');
+      if (S.user) { render(); } else { location.reload(); }
+    },
     async auth(f) {
       const fd = new FormData(f);
       const email = val(fd, 'email'); const password = fd.get('password');
       if (!email || !password) { toast('Isi e-mel dan kata laluan.', true); return; }
       if (S.authMode === 'up') {
         if (password.length < 8) { toast('Kata laluan sekurang-kurangnya 8 aksara.', true); return; }
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: val(fd, 'full_name') } } });
+        const staffSignup = PORTAL === 'pusat';
+        if (!val(fd, 'full_name')) { toast('Isi nama penuh.', true); return; }
+        if (staffSignup && (!val(fd, 'phone') || !val(fd, 'gender'))) { toast('Isi no. telefon dan pilih Ustaz atau Ustazah.', true); return; }
+        const meta = staffSignup ? { full_name: val(fd, 'full_name'), phone: val(fd, 'phone'), gender: val(fd, 'gender'), signup_as: 'staf' } : { full_name: val(fd, 'full_name') };
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: meta, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (!data.session) {
           S.authMode = 'in';
-          S.notice = 'Pendaftaran berjaya. Semak e-mel anda untuk pautan pengesahan, kemudian log masuk.';
+          S.notice = PORTAL === 'pusat' ? 'Pendaftaran berjaya. Semak e-mel anda (termasuk folder Spam) dan tekan pautan pengesahan. Selepas itu pentadbir akan meluluskan akaun anda.'
+            : 'Pendaftaran berjaya. Semak e-mel anda untuk pautan pengesahan, kemudian log masuk.';
           renderAuth();
         }
       } else {
@@ -3171,7 +3239,10 @@
     bootData();
   }
 
-  if (!PORTAL_INFO[PORTAL]) {
+  if (!PORTAL_INFO[PORTAL] && /type=(recovery|signup|invite|magiclink)|access_token=|error_description=/.test(location.hash + location.search)) {
+    // Pautan e-mel (sahkan akaun / tetapkan kata laluan) yang jatuh ke laman utama: hantar ke portal pusat
+    location.replace(portalUrl('pusat') + location.search + location.hash);
+  } else if (!PORTAL_INFO[PORTAL]) {
     renderChooser();
   } else {
     setInterval(() => {
@@ -3180,6 +3251,7 @@
   }, 15000);
 
   sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') { S.recovery = true; setTimeout(render, 0); }
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return;
       setTimeout(() => onSession(session), 0);
     });
