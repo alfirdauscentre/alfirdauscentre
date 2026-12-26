@@ -1095,3 +1095,4 @@ a.wa-remind-a.sent{opacity:.6}
 .rq-open.sent{opacity:.7}
 .rq-done{text-align:center;padding:18px 0}
 .rq-done b{font-size:20px}
+.ring-txt b.long{font-size:13px;line-height:1.15;max-width:72px;overflow-wrap:anywhere;text-align:center}

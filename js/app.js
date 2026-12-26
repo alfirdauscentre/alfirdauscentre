@@ -861,7 +861,6 @@
     const sub = hid ? (others.length ? 'Juga dalam: ' + others.join(', ') : '') : classNames(s);
     return `<button class="row" data-act="student" data-id="${s.id}" style="flex-wrap:wrap;gap:8px 12px">
       <div class="grow"><div class="t">${esc(s.full_name)}</div><div class="s">${esc(sub)}${s.status !== 'aktif' ? `${sub ? ', ' : ''}<span class="badge warn">${esc(s.status)}</span>` : ''}</div></div>
-      <div class="right s num">${juzDone(s.id)} juzuk</div>
       <div style="flex-basis:100%">${strip(s.id)}</div></button>`;
   };
   function studentFilter() {
@@ -1103,9 +1102,6 @@
     const admin = isAdmin();
     const age = ageOf(s.date_of_birth);
     return `<p class="s">${esc(classNames(s))}${age !== null ? `, ${age} tahun` : ''} <span class="badge ${s.status === 'aktif' ? 'ok' : 'warn'}">${esc(s.status)}</span></p>
-      <h3>Peta juzuk (${juzDone(id)} selesai)</h3>
-      <p class="hint" style="margin-bottom:10px">Ketik sekali untuk “sedang dihafaz”, dua kali untuk “selesai”, tiga kali untuk kosongkan.</p>
-      ${juzGrid(id, true)}
       ${admin ? `<h3>Ibu bapa atau penjaga</h3>
       <div class="panel">${links.length ? links.map((l) => {
         const p = byId(S.d.profiles, l.guardian_id);
@@ -1183,7 +1179,7 @@
     const r = 38; const c = 2 * Math.PI * r; const f = max ? Math.min(1, val / max) : 0;
     return `<div class="ring" role="img" aria-label="${esc(big)} ${esc(small)}"><svg viewBox="0 0 92 92"><circle class="trk" cx="46" cy="46" r="${r}" fill="none" stroke-width="8"/>
       <circle class="val" cx="46" cy="46" r="${r}" fill="none" stroke-width="8" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
-      <div class="ring-txt"><b>${esc(big)}</b><span>${esc(small)}</span></div></div>`;
+      <div class="ring-txt"><b${String(big).length > 6 ? ' class="long"' : ''}>${esc(big)}</b><span>${esc(small)}</span></div></div>`;
   }
   function tlItem(h) {
     return `<div class="tl-item k-${esc(h.kind)}"><div class="tl-top"><div class="tl-title">${hafTitle(h)}</div>${gradeBadge(h.grade)}</div>
@@ -1225,11 +1221,9 @@
       const cat = kelas?.category || 'tahfiz';
       const recs = S.d.hafazan.filter((h) => h.student_id === c.id);
       const last = recs[0];
-      const done = juzDone(c.id); const now = juzNow(c.id);
-      const showJuz = cat === 'tahfiz' || done > 0 || now.length;
-      // Cincin: juzuk untuk tahfiz; buku Iqra / muka surat untuk kelas Iqra & Al-Quran
+      // Cincin: surah terkini untuk tahfiz; buku Iqra / muka surat untuk kelas Iqra & Al-Quran
       let ringHtml;
-      if (showJuz) ringHtml = ring(done, 30, `${done}/30`, 'juzuk');
+      if (last && KIND_LONG[last.kind]) ringHtml = ring(1, 1, String(last.surah || '-'), KIND[last.kind]);
       else if (last?.kind === 'iqra') ringHtml = ring(last.iqra_book, 6, `Iqra ${last.iqra_book}`, `ms ${last.page_to || last.page_from}`);
       else if (last?.kind === 'tilawah') ringHtml = ring(last.page_to || last.page_from, 604, `${last.page_to || last.page_from}`, 'muka surat');
       else ringHtml = ring(0, 1, '-', 'belum mula');
@@ -1251,7 +1245,6 @@
         <h2 class="sec-title fancy">Bacaan terkini</h2>
         ${recs.length ? timeline(recs.slice(0, 3)) + (recs.length > 3 ? `<div style="margin:4px 16px 0"><button class="btn ghost block" data-act="tab" data-tab="hafazan">Lihat semua bacaan</button></div>` : '')
           : `<div class="panel">${empty('Belum ada rekod bacaan', 'Rekod daripada pengajar akan dipaparkan di sini.')}</div>`}
-        ${showJuz ? `<h2 class="sec-title fancy">Peta juzuk${now.length ? ` (sedang: juzuk ${now.join(', ')})` : ''}</h2><div class="panel pad">${juzGrid(c.id, false)}</div>` : ''}
         ${owed ? `<div class="fee-hero owe" style="margin-top:14px"><div class="lbl">Yuran belum dijelaskan</div><div class="amt">${rm(owed)}</div>
           ${onlinePay() ? `<button class="btn block pay-btn" style="margin-top:12px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}Bayar online ${rm(owed)}</button>`
             : `<a class="btn wa block" style="margin-top:12px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}Hubungi pusat untuk bayaran</a>`}</div>` : ''}
@@ -1542,7 +1535,7 @@
         <div class="qr-av">${esc((st.full_name.trim()[0] || '?').toUpperCase())}</div>
         <div class="grow"><div class="t">${esc(st.full_name)}</div><div class="s">${esc(classNames(st) || 'Tiada kelas')}</div>
           <div class="qr-badges">${att ? `<span class="badge ${att === 'hadir' || att === 'lewat' ? 'ok' : 'warn'}">${esc(HADIR_LONG[att])} hari ini</span>` : '<span class="badge">Belum direkod hadir</span>'}
-          <span class="badge">${juzDone(sid)} juzuk selesai</span>${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
+          ${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
       ${last.length ? `<h3>Bacaan terakhir</h3><div class="panel">${last.map((x) => hafRow(x, false)).join('')}</div>` : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>'}
       <h3>Rekod bacaan hari ini</h3>
       ${hafazanForm()}
@@ -2527,7 +2520,7 @@
       const id = el.dataset.id;
       if (!confirm(`Padam ${stuName(id)}? Semua rekod hafazan, kehadiran dan yuran pelajar ini akan turut dipadam.`)) return;
       if (await run(() => q(sb.from('students').delete().eq('id', id)), 'Pelajar dipadam')) {
-        await refresh('students', 'guardians', 'juz', 'attendance', 'hafazan', 'fees');
+        await refresh('students', 'guardians', 'attendance', 'hafazan', 'fees');
         closeSheet(); render();
       }
     },
@@ -3018,7 +3011,7 @@
     try {
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
       const role = S.profile.role;
-      const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'juz', 'attendance', 'hafazan', 'ann'];
+      const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
       if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday');
