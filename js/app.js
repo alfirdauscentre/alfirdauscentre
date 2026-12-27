@@ -179,6 +179,8 @@
     if (/Password should be/i.test(m)) return 'Kata laluan terlalu lemah. Guna sekurang-kurangnya 8 aksara.';
     if (/row-level security|permission denied/i.test(m)) return 'Anda tidak mempunyai kebenaran untuk tindakan ini.';
     if (/duplicate key/i.test(m)) return 'Rekod ini sudah wujud.';
+    if (/rate limit|over_email_send_rate_limit|too many requests/i.test(m)) return 'Terlalu ramai mendaftar dalam masa terdekat. Sila cuba lagi selepas 1 jam, atau hubungi pusat di WhatsApp 010-242 7232.';
+    if (/email_address_invalid|invalid email|Unable to validate email/i.test(m)) return 'Alamat e-mel tidak sah. Semak semula ejaan e-mel.';
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Tiada sambungan internet. Cuba lagi.';
     return m || 'Berlaku ralat. Cuba lagi.';
   }
