@@ -1199,3 +1199,5 @@ body.parent .sec-title::after { background: linear-gradient(90deg, rgba(181, 134
 input:not([type]), input[type=text], input[type=search], textarea { text-transform: uppercase; }
 input:not([type])::placeholder, input[type=text]::placeholder, input[type=search]::placeholder, textarea::placeholder { text-transform: none; }
 [data-form="site"] input, [data-form="site"] textarea, [data-noupper] input, [data-noupper] textarea { text-transform: none; }
+.reg-prog .rp-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.reg-prog .rp-top span{font-size:20px;font-weight:800;color:var(--g6,#1E8F52)}

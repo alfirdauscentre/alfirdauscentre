@@ -707,6 +707,7 @@
       const claimWait = (S.d.claims || []).filter((c) => c.status === 'menunggu');
       const staffReq = admin ? (S.d.profiles || []).filter((p) => p.staff_request && p.role === 'penjaga').length : 0;
       const linkReq = admin ? (S.d.linkreqs || []).filter((r) => r.status === 'menunggu').length : 0;
+      if (admin && (S.d.guardians || []).length) { const rc = regCounts(); const left = rc.act.length - rc.done; if (left > 0) att.push(['user', 'warn', `${left} pelajar belum ada ibu bapa berdaftar`, `${rc.done}/${rc.act.length} sudah daftar · tekan untuk semak`, 'data-act="regGo"']); }
       if (linkReq) att.push(['user', 'warn', `${linkReq} permohonan pautan anak`, 'Semak dan pautkan di Ibu bapa', 'data-act="nav" data-tab="ibubapa"']);
       if (staffReq) att.push(['user', 'warn', `${staffReq} permohonan staf baharu`, 'Luluskan di Pengguna & peranan', 'data-act="nav" data-tab="users"']);
       if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
@@ -883,6 +884,8 @@
           ${S.d.halaqah.length ? `<div class="panel" style="margin:0">${S.d.halaqah.map((h) => `<div class="row"><div class="grow"><div class="t">${esc(h.name)}</div><div class="s">${esc([CAT_SHORT[h.category] || CAT_SHORT.tahfiz, h.teacher_name, h.schedule].filter(Boolean).join(', '))}</div><div class="s">${esc([h.monthly_fee != null ? rm(h.monthly_fee) + ' sebulan' : '', h.registration_fee != null ? 'daftar ' + rm(h.registration_fee) : '', h.location].filter(Boolean).join(', '))}</div><div class="s">Bayaran guru ${rm(h.hourly_rate ?? 18)} sejam, ${Number(h.session_hours ?? 1)} jam setiap sesi</div></div><button class="btn ghost sm" data-act="halEdit" data-id="${h.id}">Ubah</button></div>`).join('')}</div>` : ''}
         </div>`; },
     ibubapa() {
+      const regView = regStatusView();
+      if (S.parTab === 'pelajar') return regView;
       const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
       const term = (S.parentSearch || '').trim().toLowerCase();
       const list = parents.filter((p) => !term || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(term));
@@ -890,7 +893,7 @@
       const autos = (S.d.linkreqs || []).filter((r) => r.status === 'dipautkan' && r.auto).slice(0, 8);
       const pName = (id) => { const p = byId(S.d.profiles, id); return p ? (p.full_name || p.email) : 'Ibu bapa'; };
       if (reqs.length && !S.sugBusy) setTimeout(loadSuggestions, 0);
-      return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div>
+      return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div>${parTabs()}
         ${reqs.length ? `<h2 class="sec-title">Permohonan pautan anak (${reqs.length})</h2><div class="panel">${reqs.map((r) => {
           const sug = (S.sug || {})[r.id];
           return `<div class="row req-row" style="flex-wrap:wrap;gap:8px 12px;align-items:flex-start"><div class="grow"><div class="t">${esc(r.child_name)}</div>
@@ -2206,6 +2209,60 @@
     fn(d); S.siteDraft = d; render();
   }
 
+  /* ---------- Status pendaftaran ibu bapa ikut pelajar (kesan keciciran) ---------- */
+  function regCounts() {
+    const act = S.d.students.filter((x) => x.status === 'aktif');
+    const linked = new Set((S.d.guardians || []).map((g) => g.student_id));
+    return { act, linked, done: act.filter((x) => linked.has(x.id)).length };
+  }
+  function parTabs() {
+    const { act, done } = regCounts();
+    const tab = S.parTab === 'pelajar' ? 'pelajar' : 'akaun';
+    return `<div class="seg fee-tabs" role="tablist" aria-label="Paparan ibu bapa">
+      <button type="button" data-act="parTab" data-t="akaun" aria-pressed="${tab === 'akaun'}"><b>Akaun ibu bapa</b><small>${S.d.profiles.filter((p) => p.role === 'penjaga').length} akaun</small></button>
+      <button type="button" data-act="parTab" data-t="pelajar" aria-pressed="${tab === 'pelajar'}"><b>Semakan pelajar</b><small>${done}/${act.length} sudah daftar</small></button></div>`;
+  }
+  function regStatusView() {
+    const { act, linked, done } = regCounts();
+    const pct = act.length ? Math.round((100 * done) / act.length) : 0;
+    const st = S.regTab === 'sudah' ? 'sudah' : 'belum';
+    const prog = S.regProg || '';
+    const t = (S.regSearch || '').trim().toLowerCase();
+    const label = { ...CAT_SHORT, lain: 'Tiada kelas' };
+    const clsOf = (x) => byId(S.d.halaqah, x.halaqah_id) || classesOf(x)[0] || null;
+    const cats = [...new Set(act.map((x) => clsOf(x)?.category || 'lain'))];
+    const base = act.filter((x) => (!prog || (clsOf(x)?.category || 'lain') === prog) && (!t || x.full_name.toLowerCase().includes(t)));
+    const yes = base.filter((x) => linked.has(x.id)), no = base.filter((x) => !linked.has(x.id));
+    const list = (st === 'sudah' ? yes : no).sort((a, b) => a.full_name.localeCompare(b.full_name));
+    const parentsOf = (sid) => (S.d.guardians || []).filter((g) => g.student_id === sid).map((g) => { const p = byId(S.d.profiles, g.guardian_id); return `${p?.full_name || p?.email || 'Ibu bapa'} (${g.relationship || 'Penjaga'})`; });
+    const invite = (x) => { const ph = waNum(x.parent_phone); if (!ph) return ''; const msg = `Assalamualaikum${x.parent_name ? ' ' + x.parent_name : ''}. Al Firdaus Learning Centre kini ada Portal Ibu Bapa untuk melihat kehadiran, bacaan dan yuran ${x.full_name}.\n\nSila daftar di ${PORTAL_IBUBAPA} dan tulis nama penuh anak: ${x.full_name}\n\nTerima kasih.`;
+      return `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(msg)}" title="Jemput daftar melalui WhatsApp" aria-label="Jemput penjaga ${esc(x.full_name)} daftar">${WA_ICON}</a>`; };
+    const row = (x) => `<div class="row"><div class="grow"><button class="t plain kid-name" data-act="student" data-id="${x.id}">${esc(x.full_name)}</button>
+      <div class="s">${st === 'sudah' ? esc(parentsOf(x.id).join(', ')) : (x.parent_phone ? `Tel. penjaga ${esc(x.parent_phone)}` : '<span style="color:var(--gold)">Tiada no. telefon penjaga</span>')}</div></div>
+      ${st === 'sudah' ? '<span class="badge ok">Berdaftar</span>' : invite(x)}</div>`;
+    let body;
+    if (!list.length) body = empty(st === 'sudah' ? 'Belum ada yang berdaftar' : 'Semua sudah berdaftar', st === 'sudah' ? 'Pelajar yang ibu bapanya sudah daftar dan dipautkan akan disenaraikan di sini.' : 'Tiada pelajar tertinggal untuk tapisan ini.');
+    else if (t) body = `<div class="panel">${list.map(row).join('')}</div>`;
+    else {
+      const groups = new Map();
+      list.forEach((x) => { const k = clsOf(x)?.name || 'Tiada kelas'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+      body = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ms', { numeric: true })).map(([k, l]) => {
+        const all = act.filter((x) => (clsOf(x)?.name || 'Tiada kelas') === k); const d = all.filter((x) => linked.has(x.id)).length;
+        return `<div class="fee-grp"><span>${esc(k)}</span><small>${l.length} pelajar · kelas ini ${d}/${all.length} berdaftar</small></div><div class="panel">${l.map(row).join('')}</div>`;
+      }).join('');
+    }
+    return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">Semakan pendaftaran ikut pelajar</p></div>${parTabs()}
+      <div class="panel pad reg-prog" style="margin:12px 16px 0"><div class="rp-top"><b>${done} daripada ${act.length} pelajar</b><span>${pct}%</span></div>
+        <div class="dt-bar"><i style="width:${pct}%"></i></div><p class="hint" style="margin:6px 0 0">Pelajar dikira berdaftar bila sekurang-kurangnya seorang ibu bapa atau penjaga sudah daftar dan dipautkan.</p></div>
+      <div class="seg fee-tabs" role="tablist" aria-label="Status pendaftaran">
+        <button type="button" data-act="regTab" data-t="belum" aria-pressed="${st === 'belum'}"><b>Belum daftar</b><small>${no.length} pelajar</small></button>
+        <button type="button" data-act="regTab" data-t="sudah" aria-pressed="${st === 'sudah'}"><b>Sudah daftar</b><small>${yes.length} pelajar</small></button></div>
+      ${cats.length > 1 ? `<div class="chips" role="group" aria-label="Tapis program"><button class="chip" data-act="regProg" data-c="" aria-pressed="${!prog}">Semua</button>${cats.map((c) => `<button class="chip" data-act="regProg" data-c="${c}" aria-pressed="${prog === c}">${esc(label[c] || c)}</button>`).join('')}</div>` : ''}
+      <div class="search" style="margin-top:10px"><input type="search" id="regSearch" placeholder="Cari nama pelajar" value="${esc(S.regSearch || '')}" autocomplete="off" aria-label="Cari pelajar"></div>
+      <div class="fee-tools"><span class="hint">${st === 'belum' ? 'Tekan butang WhatsApp untuk menjemput penjaga mendaftar.' : 'Tekan nama untuk membuka rekod pelajar.'}</span><button class="btn ghost sm" data-act="regCsv">Muat turun senarai (Excel)</button></div>
+      ${body}`;
+  }
+
   function parentRows(list, total) {
     if (!total) return '<p class="hint" style="padding:12px 0">Belum ada ibu bapa mendaftar.</p>';
     if (!list.length) return '<p class="hint" style="padding:12px 0">Tiada padanan.</p>';
@@ -2947,6 +3004,22 @@
       const data = { ...(S.d.tetapan || {}), online_pay: on };
       if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), on ? 'Bayaran online dihidupkan' : 'Bayaran online dimatikan')) { await refresh('tetapan'); render(); }
     },
+    regGo() { S.parTab = 'pelajar'; S.regTab = 'belum'; S.tab = 'ibubapa'; render(); window.scrollTo(0, 0); },
+    parTab(el) { S.parTab = el.dataset.t; render(); window.scrollTo(0, 0); },
+    regTab(el) { S.regTab = el.dataset.t; render(); },
+    regProg(el) { S.regProg = el.dataset.c; render(); },
+    regCsv() {
+      const { act, linked } = regCounts();
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = act.slice().sort((a, b) => (classNames(a) || '').localeCompare(classNames(b) || '', 'ms', { numeric: true }) || a.full_name.localeCompare(b.full_name)).map((x) => {
+        const g = (S.d.guardians || []).filter((y) => y.student_id === x.id).map((y) => byId(S.d.profiles, y.guardian_id));
+        return [x.full_name, classNames(x), linked.has(x.id) ? 'Sudah daftar' : 'Belum daftar', g.map((p) => p?.full_name || p?.email).join('; '), g.map((p) => p?.phone).filter(Boolean).join('; '), x.parent_name || '', x.parent_phone || ''].map(q).join(',');
+      });
+      const csv = ['Nama pelajar', 'Kelas', 'Status pendaftaran ibu bapa', 'Akaun ibu bapa', 'Telefon akaun', 'Nama penjaga (rekod)', 'Telefon penjaga (rekod)'].map(q).join(',') + '\r\n' + rows.join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `Status pendaftaran ibu bapa ${today()}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      toast(`${rows.length} pelajar dimuat turun`);
+    },
     feeTab(el) { S.feeTab = el.dataset.t; const b = $('#feeLists'); if (b) { render(); } },
     feeProg(el) { S.feeProg = el.dataset.c; render(); },
     feeCsv() {
@@ -3369,6 +3442,7 @@
     inp.dispatchEvent(new Event('change', { bubbles: true })); surahPop(inp, false); inp.blur();
   });
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'regSearch') { S.regSearch = e.target.value; const y = window.scrollY; render(); const r2 = $('#regSearch'); if (r2) { r2.focus(); r2.setSelectionRange(r2.value.length, r2.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     // Semua teks yang diisi ditukar kepada HURUF BESAR (kecuali e-mel, kata laluan dan kandungan halaman iklan)
