@@ -1187,9 +1187,10 @@
           <button class="btn danger sm" data-act="rmGuardian" data-sid="${id}" data-gid="${l.guardian_id}">Buang</button></div>`;
       }).join('') : '<p class="hint" style="padding:12px 0">Belum dipautkan kepada sesiapa.</p>'}</div>
       ${avail.length ? `<form data-form="guardian" class="two" style="align-items:end"><input type="hidden" name="student_id" value="${id}">
-        <label class="f" style="margin-top:8px"><span>Pautkan ibu bapa</span><select name="guardian_id" required>${avail.map((p) => `<option value="${p.id}">${esc(p.full_name || p.email)}</option>`).join('')}</select></label>
+        <label class="f" style="margin-top:8px"><span>Pautkan secara manual (jika perlu)</span><select name="guardian_id" required><option value="" selected>Pilih ibu bapa</option>${avail.map((p) => `<option value="${p.id}">${esc(p.full_name || p.email)}</option>`).join('')}</select></label>
         <label class="f" style="margin-top:8px"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
-        <button class="btn block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button></form>`
+        <button class="btn ghost block" style="grid-column:1/-1;margin-top:8px" type="submit">Pautkan</button>
+        <p class="hint" style="grid-column:1/-1;margin:4px 0 0">Biasanya tidak perlu: ibu bapa yang mendaftar dan menulis nama anak ini akan dipautkan secara automatik.</p></form>`
         : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}` : ''}
       ${admin ? regFeeHtml(s) : ''}
       ${isStaff() ? `<h3>Imbasan muka</h3><div class="panel"><div class="row"><div class="grow"><div class="t">${hasFace(id) ? 'Muka didaftar' : 'Belum didaftar'}</div>
@@ -3165,6 +3166,7 @@
     },
     async guardian(f) {
       const fd = new FormData(f);
+      if (!val(fd, 'guardian_id')) { toast('Pilih ibu bapa dahulu.', true); return; }
       const ok = await run(() => q(sb.from('student_guardians').insert({ student_id: val(fd, 'student_id'), guardian_id: val(fd, 'guardian_id'), relationship: val(fd, 'relationship') })), 'Ibu bapa dipautkan');
       if (ok) { await refresh('guardians'); refreshSheet(); }
     },
