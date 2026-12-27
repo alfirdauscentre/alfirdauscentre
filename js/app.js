@@ -3028,6 +3028,9 @@
       const fd = new FormData(f);
       const name = String(fd.get('kid_name') || '').trim();
       if (name.length < 2) { toast('Isi nama penuh anak.', true); return; }
+      const nk = (x) => String(x || '').toLowerCase().replace(/[\s.@'`-]+(bin|binti|bte|bt|b|ibni|binte)[\s.@'`-]+/g, ' ').replace(/[^a-z0-9]/g, '');
+      const dup = myKids().find((k) => nk(k.full_name) === nk(name));
+      if (dup) { toast(`${dup.full_name} sudah dipautkan kepada akaun anda.`); closeSheet(); return; }
       const r = await run(() => q(sb.rpc('parent_add_child', { p_name: name, p_dob: String(fd.get('kid_dob') || '') || null, p_rel: val(fd, 'relationship') || 'Penjaga' })));
       if (!r) return;
       closeSheet();
@@ -3313,6 +3316,9 @@
     const f = e.target.closest('form[data-form]');
     if (!f) return;
     e.preventDefault();
+    if (f.dataset.form !== 'site' && !f.closest('[data-noupper]')) {
+      f.querySelectorAll('input:not([type]), input[type=text], textarea').forEach((t) => { if (!t.closest('[data-noupper]')) t.value = t.value.toLocaleUpperCase('ms-MY'); });
+    }
     const btn = f.querySelector('button[type=submit]');
     if (btn) btn.disabled = true;
     try { await FORM[f.dataset.form](f); } catch (err) { fail(err); }
@@ -3363,6 +3369,12 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
+    // Semua teks yang diisi ditukar kepada HURUF BESAR (kecuali e-mel, kata laluan dan kandungan halaman iklan)
+    { const t = e.target;
+      if (t.matches?.('input:not([type]), input[type=text], input[type=search], textarea') && !t.closest('[data-form="site"], [data-noupper]') && !e.isComposing) {
+        const v = t.value.toLocaleUpperCase('ms-MY');
+        if (v !== t.value) { const a0 = t.selectionStart, b0 = t.selectionEnd; t.value = v; try { t.setSelectionRange(a0, b0); } catch { /* sesetengah input tiada kursor */ } }
+      } }
     if (e.target.classList?.contains('surah-in')) surahPop(e.target, true);
     if (e.target.classList?.contains('pick-q')) { const w = e.target.closest('.pick'); w.querySelector('input[type=hidden]').value = ''; pickFill(w); }
     if (e.target.id === 'feBase' || e.target.id === 'feDisc') { const n = $('#feNet'); if (n) n.textContent = rm(Math.max(0, Number($('#feBase')?.value || 0) - Number($('#feDisc')?.value || 0))); }

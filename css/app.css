@@ -1195,3 +1195,7 @@ body.parent .sec-title::after { background: linear-gradient(90deg, rgba(181, 134
 .sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .plain-list{margin:6px 0 0;padding-left:18px}
 @media (max-width:600px){.req-row .grow{flex-basis:100%}.req-row .row-btns{flex-basis:100%;justify-content:flex-end}}
+/* Teks diisi dalam huruf besar (placeholder kekal biasa) */
+input:not([type]), input[type=text], input[type=search], textarea { text-transform: uppercase; }
+input:not([type])::placeholder, input[type=text]::placeholder, input[type=search]::placeholder, textarea::placeholder { text-transform: none; }
+[data-form="site"] input, [data-form="site"] textarea, [data-noupper] input, [data-noupper] textarea { text-transform: none; }
