@@ -911,19 +911,48 @@
     },
     users() { const reqs = S.d.profiles.filter((p) => p.staff_request && p.role === 'penjaga');
       return `<div class="page-head"><h1>Pengguna dan peranan</h1></div>
-      ${reqs.length ? `<h2 class="sec-title">Permohonan staf baharu (${reqs.length})</h2><div class="panel">${reqs.map((p) => `<div class="row" style="flex-wrap:wrap;gap:8px 12px"><div class="grow"><div class="t">${esc(honor(p.full_name || 'Tanpa nama', p.gender))}</div>
+      ${reqs.length ? `<h2 class="sec-title">Permohonan staf baharu (${reqs.length})</h2><div class="panel">${reqs.map((p) => `<div class="row urow"><div class="grow"><div class="t">${esc(honor(p.full_name || 'Tanpa nama', p.gender))}</div>
           <div class="s">${esc([p.email, p.phone].filter(Boolean).join(' · '))}${p.created_at ? ` · daftar ${esc(fmtDate(p.created_at.slice(0, 10)))}` : ''}</div></div>
           <div class="row-btns"><button class="btn sm" data-act="staffOk" data-id="${p.id}">Luluskan sebagai ${titleOf(p.gender)}</button><button class="btn ghost sm" data-act="staffNo" data-id="${p.id}">Tolak</button></div></div>`).join('')}</div>
         <p class="hint" style="margin:6px 16px 0">Luluskan = peranan Ustaz / ustazah ditetapkan, dan rekod guru dicipta serta dipautkan secara automatik.</p>` : ''}
-      <div class="panel pad">
-          <p class="hint" style="margin-bottom:10px">Ustaz / ustazah boleh merekod kehadiran, hafazan dan juzuk, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Minta mereka mendaftar dahulu, kemudian tukar peranan di sini. Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.</p>
-          <div class="panel" style="margin:0">${S.d.profiles.map((p) => `<div class="row"><div class="grow"><div class="t">${esc(p.full_name || 'Tanpa nama')}</div><div class="s">${esc(p.email || '')}</div></div>
-            ${p.id === S.user.id ? `<span class="badge">${ROLE[p.role] || esc(p.role)} (anda)</span>`
-              : `<div class="row-btns"><select class="role-select" data-uid="${p.id}" aria-label="Peranan ${esc(p.full_name || p.email || '')}" style="width:auto">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${p.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-                <button class="btn danger sm" data-act="userDel" data-id="${p.id}" aria-label="Padam akaun ${esc(p.full_name || p.email || '')}">Padam</button></div>`}</div>`).join('')}</div>
-        </div>`; },
+      ${userTabs()}
+      <div class="search"><input type="search" id="userSearch" placeholder="Cari nama, e-mel atau telefon" value="${esc(S.userSearch || '')}" autocomplete="off" aria-label="Cari pengguna"></div>
+      <div class="panel" id="userList">${userRows()}</div>
+      <p class="hint" style="margin:10px 16px 0">${USER_HINT[userTab()]}</p>`; },
     akaun() { return `<div class="page-head"><h1>Akaun saya</h1></div>${accountBlock(true)}`; }
   };
+
+  /* Pengguna: dipecahkan ikut peranan; peranan ditukar melalui butang (bukan dropdown) supaya tidak tertukar */
+  const USER_TABS = [['ustaz', 'Pengajar'], ['penjaga', 'Ibu bapa'], ['admin', 'Pentadbir'], ['kiosk', 'Kiosk']];
+  const USER_HINT = {
+    ustaz: 'Pengajar boleh merekod kehadiran dan bacaan, tetapi tidak boleh mengurus pelajar, yuran atau pengumuman. Guru baharu mendaftar sendiri dan muncul di <b>Permohonan staf baharu</b>.',
+    penjaga: 'Ibu bapa hanya nampak maklumat anak sendiri. Urus pautan anak di <b>Lagi → Ibu bapa</b>.',
+    admin: 'Pentadbir mempunyai akses penuh ke semua data dan tetapan.',
+    kiosk: 'Peranti kiosk ialah akaun khas untuk tablet imbasan muka guru di pusat: ia hanya boleh mengimbas, tidak boleh melihat data lain.'
+  };
+  const userTab = () => (USER_TABS.some(([k]) => k === S.userTab) ? S.userTab : 'ustaz');
+  function userTabs() {
+    const n = (k) => S.d.profiles.filter((p) => p.role === k && !(k === 'penjaga' && p.staff_request)).length;
+    const tabs = USER_TABS.filter(([k]) => k !== 'kiosk' || n('kiosk'));
+    return `<div class="seg fee-tabs user-tabs" role="tablist" aria-label="Jenis pengguna">${tabs.map(([k, v]) => `<button type="button" role="tab" data-act="userTab" data-t="${k}" aria-pressed="${userTab() === k}"><b>${v}</b><small>${n(k)} akaun</small></button>`).join('')}</div>`;
+  }
+  function userRows() {
+    const tab = userTab(); const t = (S.userSearch || '').trim().toLowerCase();
+    const all = S.d.profiles.filter((p) => p.role === tab && !(tab === 'penjaga' && p.staff_request))
+      .sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || '', 'ms'));
+    const list = all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t));
+    if (!all.length) return `<div class="empty">Tiada akaun ${esc((USER_TABS.find(([k]) => k === tab) || [])[1] || '').toLowerCase()}.</div>`;
+    if (!list.length) return '<div class="empty">Tiada padanan.</div>';
+    return list.map((p) => {
+      const nm = tab === 'ustaz' ? honor(p.full_name || 'Tanpa nama', p.gender) : (p.full_name || 'Tanpa nama');
+      const kids = tab === 'penjaga' ? S.d.guardians.filter((g) => g.guardian_id === p.id).length : 0;
+      const sub = [p.email, p.phone, tab === 'penjaga' ? (kids ? `${kids} anak` : 'belum ada anak') : ''].filter(Boolean).join(' · ');
+      return `<div class="row urow"><div class="grow"><div class="t">${esc(nm)}</div><div class="s">${esc(sub)}</div></div>
+        ${p.id === S.user.id ? '<span class="badge">Anda</span>'
+          : `<div class="row-btns"><button class="btn ghost sm" data-act="roleSheet" data-id="${p.id}">Tukar peranan</button>
+            <button class="btn danger sm" data-act="userDel" data-id="${p.id}" aria-label="Padam akaun ${esc(p.full_name || p.email || '')}">Padam</button></div>`}</div>`;
+    }).join('');
+  }
 
   ADMIN_VIEWS.guru = () => guruView();
   ADMIN_VIEWS.tuntutan = () => claimView();
@@ -2651,6 +2680,18 @@
       if (!confirm('Tolak permohonan ini? Akaun kekal tetapi tiada akses ke sistem pusat. Anda boleh memadamnya kemudian.')) return;
       if (await run(() => q(sb.rpc('reject_staff', { target: el.dataset.id })), 'Permohonan ditolak')) { await refresh('profiles'); render(); }
     },
+    userTab(el) { S.userTab = el.dataset.t; S.userSearch = ''; render(); },
+    roleSheet(el) {
+      const p = byId(S.d.profiles, el.dataset.id); if (!p) return;
+      openSheet('Tukar peranan', `<p class="s" style="margin:0 0 4px"><b>${esc(p.full_name || p.email || '')}</b></p>
+        <p class="s" style="margin:0 0 12px">Peranan sekarang: <b>${esc(ROLE[p.role] || p.role)}</b></p>
+        <div class="role-pick">${Object.entries(ROLE).filter(([k]) => k !== p.role).map(([k, v]) => `<button class="btn ghost block" data-act="roleSet" data-id="${p.id}" data-role="${k}">Tukar kepada ${esc(v)}</button>`).join('')}</div>`, { type: 'role' });
+    },
+    async roleSet(el) {
+      const uid = el.dataset.id; const role = el.dataset.role; const p = byId(S.d.profiles, uid);
+      if (!confirm(`Tukar peranan ${p?.full_name || p?.email || 'pengguna ini'} daripada ${ROLE[p?.role] || p?.role} kepada ${ROLE[role]}?`)) return;
+      if (await run(() => q(sb.rpc('set_user_role', { target: uid, new_role: role })), role === 'ustaz' ? 'Peranan dikemas kini. Rekod guru dicipta dan dipautkan.' : 'Peranan dikemas kini')) { closeSheet(); S.userTab = role; await refresh('profiles', 'teachers'); render(); }
+    },
     close() { closeSheet(); },
     kioskOpen() { S.kiosk = true; closeSheet(); render(); },
     kMode(el) { kSetMode(el.dataset.m); },
@@ -3446,6 +3487,7 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'regSearch') { S.regSearch = e.target.value; const y = window.scrollY; render(); const r2 = $('#regSearch'); if (r2) { r2.focus(); r2.setSelectionRange(r2.value.length, r2.value.length); } window.scrollTo(0, y); }
     if (e.target.id === 'feeSearch') { S.feeSearch = e.target.value; const y = window.scrollY; render(); const fsx = $('#feeSearch'); if (fsx) { fsx.focus(); fsx.setSelectionRange(fsx.value.length, fsx.value.length); } window.scrollTo(0, y); }
+    if (e.target.id === 'userSearch') { S.userSearch = e.target.value; const ul = $('#userList'); if (ul) ul.innerHTML = userRows(); }
     if (e.target.id === 'parentSearch') { S.parentSearch = e.target.value; const pl = $('#parentList'); if (pl) { const all = S.d.profiles.filter((p) => p.role === 'penjaga'); const t = S.parentSearch.trim().toLowerCase(); pl.innerHTML = parentRows(all.filter((p) => !t || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(t)), all.length); } }
     // Semua teks yang diisi ditukar kepada HURUF BESAR (kecuali e-mel, kata laluan dan kandungan halaman iklan)
     { const t = e.target;
