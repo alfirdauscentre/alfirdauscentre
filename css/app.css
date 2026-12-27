@@ -1185,3 +1185,13 @@ body.parent .tile.t-blue { border-top-color: rgba(60, 110, 155, .6); }
 body.parent .tile.t-red { border-top-color: rgba(179, 64, 47, .6); }
 body.parent .sec-title { color: #5B4A1E; }
 body.parent .sec-title::after { background: linear-gradient(90deg, rgba(181, 134, 38, .5), transparent); }
+/* Pendaftaran ibu bapa: maklumat anak */
+.kids-fs{border:1px solid var(--line);border-radius:14px;padding:10px 12px 12px;margin:12px 0 4px}
+.kids-fs legend{font-weight:700;font-size:14px;padding:0 6px}
+.kid-in{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 10px}
+.kid-in + .kid-in{border-top:1px dashed var(--line);margin-top:6px;padding-top:2px}
+@media (max-width:420px){.kid-in{grid-template-columns:1fr}}
+.chip-add{border-style:dashed}
+.sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.plain-list{margin:6px 0 0;padding-left:18px}
+@media (max-width:600px){.req-row .grow{flex-basis:100%}.req-row .row-btns{flex-basis:100%;justify-content:flex-end}}

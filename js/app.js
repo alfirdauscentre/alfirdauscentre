@@ -140,6 +140,7 @@
     sc: async () => { S.d.sc = await q(sb.from('student_classes').select('student_id,halaqah_id')); },
     halaqah: async () => { S.d.halaqah = await q(sb.from('halaqah').select('*').order('name')); },
     guardians: async () => { S.d.guardians = await q(sb.from('student_guardians').select('*')); },
+    linkreqs: async () => { S.d.linkreqs = await q(sb.from('parent_link_requests').select('*').order('created_at', { ascending: false }).limit(500)); },
     profiles: async () => { S.d.profiles = await q(sb.from('profiles').select('id,full_name,email,phone,role,gender,staff_request,created_at').order('full_name')); },
     juz: async () => { S.d.juz = await q(sb.from('juz_progress').select('*')); },
     attendance: async () => { S.d.attendance = await q(sb.from('attendance').select('*').gte('attended_on', addDays(-60))); },
@@ -399,6 +400,8 @@
       </div></div>`;
   }
 
+  const kidRow = (i) => `<div class="kid-in"><label class="f"><span>Nama penuh anak ${i}</span><input name="kid_name" autocomplete="off" maxlength="120" placeholder="cth. Muhammad Adam bin Ahmad"${i === 1 ? ' required' : ''}></label>
+    <label class="f"><span>Tarikh lahir</span><input name="kid_dob" type="date" max="${today()}"></label></div>`;
   function renderAuth() {
     const reg = S.authMode === 'up';
     const forgot = S.authMode === 'lupa';
@@ -428,6 +431,12 @@
           <button class="btn ghost block" type="button" data-act="authMode" data-mode="in" style="margin-top:8px">Kembali ke log masuk</button>
         </form>` : `<form data-form="auth" novalidate>
           ${reg ? `<label class="f"><span>Nama penuh</span><input name="full_name" autocomplete="name" required></label>` : ''}
+          ${reg && !staffPortal ? `<div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="cth. 012-345 6789"></label>
+            <label class="f"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label></div>
+            <fieldset class="kids-fs"><legend>Maklumat anak</legend>
+              <p class="hint" style="margin:0 0 6px">Tulis nama penuh anak seperti dalam sijil lahir. Akaun anda akan dipautkan kepada anak secara automatik.</p>
+              <div id="kidRows">${kidRow(1)}</div>
+              <button type="button" class="btn ghost sm" data-act="kidAdd" style="margin-top:6px">+ Tambah anak</button></fieldset>` : ''}
           ${reg && staffPortal ? `<div class="two"><label class="f"><span>No. telefon</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="cth. 012-345 6789"></label>
             <label class="f"><span>Panggilan</span><select name="gender" required><option value="">Pilih</option><option value="L">Ustaz (lelaki)</option><option value="P">Ustazah (perempuan)</option></select></label></div>` : ''}
           <label class="f"><span>E-mel</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" required></label>
@@ -697,6 +706,8 @@
       if (pendR.length) att.push(['book', 'warn', `${pendR.length} pelajar hadir hari ini belum direkod bacaan`, pendR.slice(0, 2).map((x) => x.full_name).join(', ') + (pendR.length > 2 ? '…' : ''), 'data-act="nav" data-tab="rekod" data-r="hadir"']);
       const claimWait = (S.d.claims || []).filter((c) => c.status === 'menunggu');
       const staffReq = admin ? (S.d.profiles || []).filter((p) => p.staff_request && p.role === 'penjaga').length : 0;
+      const linkReq = admin ? (S.d.linkreqs || []).filter((r) => r.status === 'menunggu').length : 0;
+      if (linkReq) att.push(['user', 'warn', `${linkReq} permohonan pautan anak`, 'Semak dan pautkan di Ibu bapa', 'data-act="nav" data-tab="ibubapa"']);
       if (staffReq) att.push(['user', 'warn', `${staffReq} permohonan staf baharu`, 'Luluskan di Pengguna & peranan', 'data-act="nav" data-tab="users"']);
       if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
       const claimOwe = (S.d.claims || []).filter((c) => c.status === 'belum' && c.work_date >= m);
@@ -875,7 +886,20 @@
       const parents = S.d.profiles.filter((p) => p.role === 'penjaga');
       const term = (S.parentSearch || '').trim().toLowerCase();
       const list = parents.filter((p) => !term || `${p.full_name || ''} ${p.email || ''} ${p.phone || ''}`.toLowerCase().includes(term));
+      const reqs = (S.d.linkreqs || []).filter((r) => r.status === 'menunggu');
+      const autos = (S.d.linkreqs || []).filter((r) => r.status === 'dipautkan' && r.auto).slice(0, 8);
+      const pName = (id) => { const p = byId(S.d.profiles, id); return p ? (p.full_name || p.email) : 'Ibu bapa'; };
+      if (reqs.length && !S.sugBusy) setTimeout(loadSuggestions, 0);
       return `<div class="page-head"><h1>Ibu bapa</h1><p class="sub">${parents.length} berdaftar</p></div>
+        ${reqs.length ? `<h2 class="sec-title">Permohonan pautan anak (${reqs.length})</h2><div class="panel">${reqs.map((r) => {
+          const sug = (S.sug || {})[r.id];
+          return `<div class="row req-row" style="flex-wrap:wrap;gap:8px 12px;align-items:flex-start"><div class="grow"><div class="t">${esc(r.child_name)}</div>
+            <div class="s">${r.child_dob ? `Lahir ${esc(fmtDate(r.child_dob, { day: 'numeric', month: 'short', year: 'numeric' }))} · ` : ''}${esc(r.relationship)}: ${esc(pName(r.guardian_id))} · ${esc(fmtDate(String(r.created_at).slice(0, 10)))}</div>
+            <div class="sug">${sug ? (sug.length ? sug.map((x) => `<button class="btn sm ${x.score >= 0.5 ? '' : 'ghost'}" data-act="linkOk" data-id="${r.id}" data-sid="${x.student_id}" title="Padanan ${Math.round(x.score * 100)}%">Pautkan: ${esc(x.full_name)}</button>`).join('') : '<span class="hint">Tiada cadangan.</span>') : '<span class="hint">Mencari nama terdekat…</span>'}</div></div>
+            <div class="row-btns"><button class="btn ghost sm" data-act="linkPick" data-id="${r.id}">Cari lain</button><button class="btn ghost sm" data-act="linkNo" data-id="${r.id}">Tolak</button></div></div>`;
+        }).join('')}</div><p class="hint" style="margin:6px 16px 0">Nama yang ditaip ibu bapa tidak sama tepat dengan rekod, atau maklumat bercanggah. Tekan cadangan yang betul untuk memautkan.</p>` : ''}
+        ${autos.length ? `<details class="fold" style="margin:12px 16px 0"><summary>Dipautkan automatik baru-baru ini (${autos.length})</summary><div class="inner">${autos.map((r) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(r.student_id))}</div><div class="s">${esc(r.relationship)}: ${esc(pName(r.guardian_id))} · ${esc(fmtDate(String(r.created_at).slice(0, 10)))}</div></div>
+          <button class="btn ghost sm" data-act="parentEdit" data-id="${r.guardian_id}">Semak</button></div>`).join('')}</div></details>` : ''}
         ${parents.length > 5 ? `<div class="search"><input type="search" id="parentSearch" placeholder="Cari nama, e-mel atau telefon" value="${esc(S.parentSearch || '')}" autocomplete="off" aria-label="Cari ibu bapa"></div>` : ''}
         <div class="panel" id="parentList">${parentRows(list, parents.length)}</div>
         <p class="hint" style="margin:10px 16px 0">Ibu bapa mendaftar sendiri di Portal Ibu Bapa. Tekan <b>Ubah</b> untuk menukar nama, telefon atau anak yang dipautkan.</p>`;
@@ -1215,13 +1239,17 @@
   }
   function childSwitcher() {
     const kids = myKids();
-    if (kids.length < 2) return '';
     const c = currentChild();
-    return `<div class="chips" role="group" aria-label="Pilih anak">${kids.map((k) => `<button class="chip" data-act="child" data-id="${k.id}" aria-pressed="${k.id === c.id}">${esc(k.full_name.split(' ')[0])}</button>`).join('')}</div>`;
+    return `<div class="chips" role="group" aria-label="Pilih anak">${kids.length > 1 ? kids.map((k) => `<button class="chip" data-act="child" data-id="${k.id}" aria-pressed="${k.id === c.id}">${esc(k.full_name.split(' ')[0])}</button>`).join('') : ''}
+      <button class="chip chip-add" data-act="addChildSheet" aria-label="Tambah anak">+ Tambah anak</button></div>${reqNote()}`;
   }
-  const noChild = () => `<div class="page-head"><h1>Belum ada anak dipautkan</h1></div>` +
-    empty('Akaun anda belum dipautkan', `Minta pihak pusat memautkan akaun ${S.profile?.email || 'anda'} kepada anak anda. Selepas itu tekan butang muat semula.`,
-      '<button class="btn" data-act="reload">Muat semula</button>');
+  const myReqs = () => (S.d.linkreqs || []).filter((r) => r.status === 'menunggu');
+  const reqNote = () => myReqs().length ? `<div class="panel pad" style="margin:12px 16px 0"><b>Menunggu semakan pihak pusat</b>
+      <ul class="plain-list">${myReqs().map((r) => `<li>${esc(r.child_name)}${r.child_dob ? ` · ${esc(fmtDate(r.child_dob, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''}</li>`).join('')}</ul>
+      <p class="hint" style="margin:6px 0 0">Biasanya disemak dalam masa 1 hari bekerja. Tekan muat semula selepas itu.</p></div>` : '';
+  const noChild = () => `<div class="page-head"><h1>Belum ada anak dipautkan</h1></div>` + reqNote() +
+    empty(myReqs().length ? 'Permohonan sedang disemak' : 'Tambah anak anda', 'Isi nama penuh dan tarikh lahir anak. Jika nama sepadan dengan rekod pusat, anak terus dipautkan.',
+      '<button class="btn" data-act="addChildSheet">+ Tambah anak</button> <button class="btn ghost" data-act="reload">Muat semula</button>');
 
   /* ---------- Komponen paparan ibu bapa ---------- */
   const relDay = (d) => {
@@ -2189,6 +2217,15 @@
         <button class="btn danger sm" data-act="parentDel" data-id="${p.id}">Padam</button></div></div>`;
     }).join('');
   }
+  async function loadSuggestions() {
+    const reqs = (S.d.linkreqs || []).filter((r) => r.status === 'menunggu' && !(S.sug || {})[r.id]);
+    if (!reqs.length) return;
+    S.sugBusy = true; S.sug = S.sug || {};
+    try { await Promise.all(reqs.slice(0, 30).map(async (r) => { S.sug[r.id] = (await q(sb.rpc('link_suggestions', { p_request: r.id }))).filter((x) => x.score > 0.15).slice(0, 3); })); }
+    catch (e) { console.warn(e); } finally { S.sugBusy = false; }
+    if (S.tab === 'ibubapa') render();
+  }
+
   function parentSheet(id) {
     const p = byId(S.d.profiles, id);
     if (!p) { closeSheet(); return; }
@@ -2517,6 +2554,33 @@
   const ACT = {
     tab(el) { S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
+    kidAdd(el) {
+      const box = $('#kidRows'); if (!box) return;
+      const n = box.querySelectorAll('.kid-in').length; if (n >= 8) { toast('Maksimum 8 anak.', true); return; }
+      box.insertAdjacentHTML('beforeend', kidRow(n + 1)); box.lastElementChild.querySelector('input')?.focus();
+    },
+    addChildSheet() {
+      openSheet('Tambah anak', `<p class="s" style="margin:0 0 10px">Tulis nama penuh anak seperti dalam sijil lahir. Jika nama sepadan dengan rekod pusat, anak terus dipautkan. Jika tidak, pihak pusat akan menyemak.</p>
+        <form data-form="addChild">${kidRow(1).replace(' 1</span>', '</span>')}
+          <label class="f"><span>Hubungan</span><select name="relationship"><option>Bapa</option><option>Ibu</option><option>Penjaga</option></select></label>
+          <button class="btn block" type="submit" style="margin-top:12px">Hantar</button></form>`, { type: 'addChild' });
+    },
+    async linkOk(el) {
+      if (await run(() => q(sb.rpc('approve_link', { p_request: el.dataset.id, p_student: el.dataset.sid })), 'Dipautkan')) { await refresh('linkreqs', 'guardians', 'students'); render(); }
+    },
+    async linkNo(el) {
+      if (await run(() => q(sb.from('parent_link_requests').update({ status: 'ditolak' }).eq('id', el.dataset.id)), 'Permohonan ditolak')) { await refresh('linkreqs'); render(); }
+    },
+    linkPick(el) {
+      const r = (S.d.linkreqs || []).find((x) => x.id === el.dataset.id); if (!r) return;
+      const avail = S.d.students.filter((x) => x.status === 'aktif');
+      openSheet('Pilih pelajar', `<p class="s" style="margin:0 0 10px">Permohonan: <b>${esc(r.child_name)}</b>${r.child_dob ? ` · lahir ${esc(fmtDate(r.child_dob, { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}</p>
+        <form data-form="linkPick"><input type="hidden" name="req" value="${r.id}">
+        <div class="f pick" style="margin-top:0"><span>Cari pelajar</span><input type="search" class="pick-q" placeholder="Taip nama pelajar" autocomplete="off" value="${esc(r.child_name.split(/\s+/)[0])}">
+          <input type="hidden" name="student_id"><div class="pick-list" data-ids="${avail.map((x) => x.id).join(',')}"></div></div>
+        <button class="btn block" type="submit" style="margin-top:12px">Pautkan</button></form>`, { type: 'linkPick' });
+      const w = $('#sheet .pick'); if (w) pickFill(w);
+    },
     authMode(el) { S.authMode = el.dataset.mode; S.notice = ''; renderAuth(); },
     async staffOk(el) {
       const p = byId(S.d.profiles, el.dataset.id);
@@ -2960,6 +3024,22 @@
   const nul = (v) => (v === '' || v == null ? null : v);
 
   const FORM = {
+    async addChild(f) {
+      const fd = new FormData(f);
+      const name = String(fd.get('kid_name') || '').trim();
+      if (name.length < 2) { toast('Isi nama penuh anak.', true); return; }
+      const r = await run(() => q(sb.rpc('parent_add_child', { p_name: name, p_dob: String(fd.get('kid_dob') || '') || null, p_rel: val(fd, 'relationship') || 'Penjaga' })));
+      if (!r) return;
+      closeSheet();
+      await refresh('linkreqs', 'students', 'guardians', 'attendance', 'hafazan', 'fees');
+      toast(r.linked ? `${name} berjaya dipautkan.` : `Permohonan dihantar. Pihak pusat akan menyemak dan memautkan ${name}.`);
+      render();
+    },
+    async linkPick(f) {
+      const fd = new FormData(f);
+      if (!val(fd, 'student_id')) { toast('Taip nama, kemudian tekan nama pelajar dalam senarai.', true); return; }
+      if (await run(() => q(sb.rpc('approve_link', { p_request: val(fd, 'req'), p_student: val(fd, 'student_id') })), 'Dipautkan')) { await refresh('linkreqs', 'guardians', 'students'); closeSheet(); render(); }
+    },
     async feeEdit(f) {
       const fd = new FormData(f);
       const base = Number(val(fd, 'base')), disc = Number(val(fd, 'discount') || 0);
@@ -3015,7 +3095,15 @@
         const staffSignup = PORTAL === 'pusat';
         if (!val(fd, 'full_name')) { toast('Isi nama penuh.', true); return; }
         if (staffSignup && (!val(fd, 'phone') || !val(fd, 'gender'))) { toast('Isi no. telefon dan pilih Ustaz atau Ustazah.', true); return; }
-        const meta = staffSignup ? { full_name: val(fd, 'full_name'), phone: val(fd, 'phone'), gender: val(fd, 'gender'), signup_as: 'staf' } : { full_name: val(fd, 'full_name') };
+        let meta;
+        if (staffSignup) meta = { full_name: val(fd, 'full_name'), phone: val(fd, 'phone'), gender: val(fd, 'gender'), signup_as: 'staf' };
+        else {
+          const names = fd.getAll('kid_name').map((x) => String(x).trim()), dobs = fd.getAll('kid_dob').map(String);
+          const kids = names.map((n, i) => ({ name: n, dob: dobs[i] || '' })).filter((k) => k.name.length >= 2);
+          if (!val(fd, 'phone')) { toast('Isi no. telefon.', true); return; }
+          if (!kids.length) { toast('Isi nama penuh sekurang-kurangnya seorang anak.', true); return; }
+          meta = { full_name: val(fd, 'full_name'), phone: val(fd, 'phone'), relationship: val(fd, 'relationship') || 'Penjaga', kids };
+        }
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: meta, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (!data.session) {
@@ -3340,7 +3428,7 @@
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
-      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan');
+      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
       if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
