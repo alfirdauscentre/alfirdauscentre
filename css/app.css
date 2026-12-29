@@ -1214,3 +1214,5 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 .myatt-btns{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .myatt-btns .link{font-size:13px}
 .centre-card{margin:0}
+.myatt-rep{display:block;margin:8px 4px 0;font-size:13.5px;text-align:left}
+.counts.c3{grid-template-columns:repeat(3,1fr)}

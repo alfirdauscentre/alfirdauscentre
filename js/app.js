@@ -110,7 +110,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -169,6 +169,10 @@
     },
     tetapan: async () => { const r = await q(sb.from('site_content').select('data').eq('key', 'tetapan').maybeSingle()); S.d.tetapan = r?.data || {}; },
     site: async () => { const r = await q(sb.from('site_content').select('data,updated_at').eq('key', 'program').maybeSingle()); S.d.site = r?.data || null; S.siteAt = r?.updated_at || null; },
+    myatt: async () => {
+      const m = S.myAttMonth || (S.myAttMonth = klDay().slice(0, 7) + '-01');
+      S.d.myatt = await q(sb.from('teacher_attendance').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)).order('work_date', { ascending: false }));
+    },
     tattToday: async () => { S.d.tattToday = await q(sb.from('teacher_attendance').select('*').eq('work_date', klDay())); },
     ann: async () => { S.d.ann = await q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)); }
   };
@@ -477,7 +481,7 @@
   const USTAZ_NAV = [
     ['Utama', [['home', 'Ringkasan', 'grid']]],
     ['Operasi', [['students', 'Pelajar', 'users'], ['rekod:hadir', 'Kehadiran', 'check'], ['rekod:hafazan', 'Bacaan', 'book']]],
-    ['Saya', [['tuntutan', 'Tuntutan saya', 'clock'], ['akaun', 'Akaun saya', 'user']]]
+    ['Saya', [['kehadiransaya', 'Kehadiran saya', 'cal'], ['tuntutan', 'Tuntutan saya', 'clock'], ['akaun', 'Akaun saya', 'user']]]
   ];
   const navKey = () => (S.tab === 'rekod' ? `rekod:${S.rekod}` : S.tab);
   const PARENT_TABS = [['home', 'Anak', 'home'], ['hafazan', 'Bacaan', 'book'], ['hadir', 'Kehadiran', 'cal'], ['fees', 'Yuran', 'coin'], ['more', 'Lagi', 'more']];
@@ -969,7 +973,8 @@
     students: () => ADMIN_VIEWS.students(),
     rekod: () => ADMIN_VIEWS.rekod(),
     tuntutan: () => myClaimView(),
-    more: () => `<div class="page-head"><h1>Lagi</h1></div><button class="panel pad link-card" data-act="tab" data-tab="tuntutan"><div class="grow"><div class="t">Tuntutan saya</div><div class="s">Isi borang tuntutan jam mengajar dan semak status bayaran</div></div><span aria-hidden="true">›</span></button><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`,
+    kehadiransaya: () => myAttReport(),
+    more: () => `<div class="page-head"><h1>Lagi</h1></div><button class="panel pad link-card" data-act="tab" data-tab="kehadiransaya"><div class="grow"><div class="t">Kehadiran saya</div><div class="s">Laporan berapa hari anda hadir setiap bulan</div></div><span aria-hidden="true">›</span></button><button class="panel pad link-card" data-act="tab" data-tab="tuntutan"><div class="grow"><div class="t">Tuntutan saya</div><div class="s">Isi borang tuntutan jam mengajar dan semak status bayaran</div></div><span aria-hidden="true">›</span></button><h2 class="sec-title">Pengumuman</h2>${annList(30)}${accountBlock()}`,
     akaun: () => ADMIN_VIEWS.akaun()
   };
 
@@ -1674,7 +1679,7 @@
       const time = data.at ? klClock(data.at) : '';
       try { navigator.vibrate?.(150); } catch { /* abaikan */ }
       stopSelfScan(); closeSheet();
-      await refresh('tattToday');
+      await refresh('tattToday', ...(isAdmin() ? [] : ['myatt']));
       render();
       if (data.action === 'masuk') {
         toast(`Selamat datang, ${honor(firstName(S.profile?.full_name) || '', myGender()) || myTitle()}. Masuk ${time}.`);
@@ -2028,6 +2033,29 @@
   }
   const methodTxt = (m, d) => (m === 'lokasi' ? ` · lokasi ${fmtDist(d)}` : m === 'tanpa_lokasi' ? ' · tanpa lokasi' : '');
 
+  // Laporan kehadiran guru sendiri: berapa hari hadir dalam sebulan
+  function myAttReport() {
+    const t = myTeacher();
+    if (!t) return `<div class="page-head"><h1>Kehadiran saya</h1></div>${empty('Akaun belum dipautkan', 'Minta pentadbir luluskan akaun anda sebagai guru, kemudian muat semula.')}`;
+    const m = S.myAttMonth || klDay().slice(0, 7) + '-01';
+    const cur = m === klDay().slice(0, 7) + '-01';
+    const list = (S.d.myatt || []).filter((a) => a.teacher_id === t.id && a.work_date.startsWith(m.slice(0, 7))).sort((x, y) => (x.work_date < y.work_date ? 1 : -1));
+    const mins = sum(list, minsOf);
+    const done = list.filter((a) => a.clock_out).length;
+    const claimDays = new Set((S.d.claims || []).filter((c) => c.teacher_id === t.id).map((c) => c.work_date));
+    const how = (a) => (a.in_method === 'lokasi' ? 'Butang hadir' : a.in_method === 'tanpa_lokasi' ? 'Butang hadir' : a.in_distance != null ? 'Imbas muka' : 'Direkod pentadbir');
+    const rows = list.map((a) => `<div class="row"><div class="grow"><div class="t">${esc(fmtDate(a.work_date, { weekday: 'long', day: 'numeric', month: 'short' }))}</div>
+        <div class="s">Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : a.work_date === klDay() ? ' · sedang mengajar' : ' · tiada rekod pulang'} · ${how(a)}</div></div>
+        ${claimDays.has(a.work_date) ? '<span class="badge ok">Tuntutan diisi</span>' : '<span class="badge warn">Tiada tuntutan</span>'}</div>`).join('');
+    return `<div class="page-head"><h1>Kehadiran saya</h1><p class="sub">${esc(honor(t.full_name, t.gender))}</p></div>
+      <div class="month-nav"><button class="icon-btn" data-act="myAttMon" data-n="-1" aria-label="Bulan sebelum">‹</button>
+        <strong>${esc(fmtMonth(m))}</strong>
+        <button class="icon-btn" data-act="myAttMon" data-n="1" aria-label="Bulan seterusnya"${cur ? ' disabled' : ''}>›</button></div>
+      <div class="counts c3"><div><b class="num">${list.length}</b><span>Hari hadir</span></div><div><b class="num">${hm(mins)}</b><span>Jumlah masa</span></div><div><b class="num">${list.length ? hm(Math.round(mins / Math.max(done, 1))) : '-'}</b><span>Purata sehari</span></div></div>
+      <div class="panel">${rows || empty(cur ? 'Belum hadir bulan ini' : 'Tiada kehadiran', cur ? 'Tekan "Saya hadir" di Ringkasan bila tiba di pusat.' : 'Tiada rekod kehadiran pada bulan ini.')}</div>
+      ${list.some((a) => !a.clock_out && a.work_date !== klDay()) ? '<p class="hint" style="margin:10px 16px 0">Hari tanpa rekod pulang tidak dikira dalam jumlah masa. Minta pentadbir betulkan jika anda terlupa tekan Pulang.</p>' : ''}`;
+  }
+
   function myAttCard() {
     const t = myTeacher();
     if (!t) return isAdmin() ? '' : `<div class="myatt"><div class="grow"><b>Akaun belum dipautkan kepada rekod guru</b>
@@ -2047,6 +2075,7 @@
       </div>
       ${askG}${face ? `<div class="myatt-face ok">${icon('check')}<span>Imbas muka (pilihan) sudah didaftar.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
         : `<div class="myatt-face ok" style="color:inherit">${icon('user')}<span>Imbas muka ialah pilihan. Butang "Saya hadir" sudah mencukupi.</span><button class="link" data-act="selfEnroll">Daftar muka</button></div>`}
+      <button class="link myatt-rep" data-act="tab" data-tab="kehadiransaya">Laporan kehadiran saya bulan ini (${(S.d.myatt || []).filter((x) => x.teacher_id === t.id && x.work_date.startsWith(klDay().slice(0, 7))).length} hari) ›</button>
       ${remind ? `<button class="remind-card" data-act="claimNow"><b>🔔 Jangan lupa isi tuntutan hari ini</b><small>${a.clock_out ? 'Anda sudah pulang tetapi tuntutan hari ini belum diisi.' : 'Isi tuntutan sebelum pulang. Tekan di sini.'}</small></button>` : ''}`;
   }
   function claimNowSheet() {
@@ -2912,7 +2941,7 @@
             : 'Lokasi telefon diperlukan. Benarkan akses lokasi untuk laman ini, kemudian cuba lagi.';
           toast(why, true); return;
         }
-        await refresh('tattToday');
+        await refresh('tattToday', 'myatt');
         if (data.action === 'masuk') {
           toast(`Kehadiran disahkan. Masuk ${klClock(data.at)}.`);
           try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* abaikan */ }
@@ -2924,6 +2953,12 @@
       } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
+    async myAttMon(el) {
+      const cur = klDay().slice(0, 7) + '-01';
+      const m = shiftMonth(S.myAttMonth || cur, Number(el.dataset.n));
+      if (m > cur) return;
+      S.myAttMonth = m; await refresh('myatt'); render();
+    },
     async centreSet(el) {
       if (!confirm('Pastikan anda sedang berada di pusat sekarang. Lokasi telefon ini akan dijadikan lokasi pusat. Teruskan?')) return;
       el.disabled = true; const label = el.textContent; el.textContent = 'Mengesan lokasi…';
@@ -2990,7 +3025,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -3671,7 +3706,7 @@
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
-      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan');
+      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan', 'myatt');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();
