@@ -109,7 +109,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -148,12 +148,7 @@
       S.d.hafazan = await q(sb.from('hafazan_records').select('*')
         .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(isStaff() ? 300 : 1000));
     },
-    fees: async () => {
-      const all = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false }));
-      // 'tiada_kehadiran': pelajar tidak hadir langsung bulan itu, yuran tidak dikenakan (diasingkan supaya tidak dikira tunggakan)
-      S.d.fees = all.filter((f) => f.status !== 'tiada_kehadiran');
-      S.d.feesWaived = all.filter((f) => f.status === 'tiada_kehadiran');
-    },
+    fees: async () => { S.d.fees = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false })); },
     teachers: async () => { S.d.teachers = await q(sb.from('teachers').select('*').order('full_name')); },
     tclasses: async () => { S.d.tclasses = await q(sb.from('teacher_classes').select('teacher_id,halaqah_id')); },
     sfaces: async () => { S.d.sfaces = await q(sb.from('student_faces').select('student_id')); },
@@ -859,7 +854,6 @@
         ${onlinePay() ? payCard(paid) : ''}
         ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
-        ${waivedBlock()}
         ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">Bayaran tunai sahaja. <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan bayaran online</button></p>` : ''}
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
     },
@@ -1343,7 +1337,6 @@
       const rate = attRate(c.id);
       const m = monthStart();
       const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m && isMonthly(f));
-      const waivedNow = !fee && (S.d.feesWaived || []).some((f) => f.student_id === c.id && f.period === m && isMonthly(f));
       const owed = sum(S.d.fees.filter((f) => f.student_id === c.id && f.status !== 'dibayar'), (f) => f.amount);
       const kls = classesOf(c); const kelas = kls[0];
       const cat = kelas?.category || 'tahfiz';
@@ -1368,7 +1361,7 @@
           <div class="tile t-green"><div class="ic">${icon('cal')}</div><div class="k">Kehadiran 30 hari</div><div class="v">${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</div></div>
           <div class="tile t-blue"><div class="ic">${icon('book')}</div><div class="k">Bacaan terakhir</div><div class="v" style="font-size:15px">${last ? esc(relDay(last.recorded_on)) : '<small>Belum ada</small>'}</div></div>
           <div class="tile ${owed ? 't-red' : 't-gold'}"><div class="ic">${icon('coin')}</div><div class="k">Yuran ${esc(fmtMonth(m).split(' ')[0])}</div>
-            <div class="v ${fee?.status === 'dibayar' ? 'ok' : fee ? 'bad' : ''}" style="font-size:15px">${fee ? (fee.status === 'dibayar' ? 'Dibayar' : rm(fee.amount)) : waivedNow ? '<small>Belum dikira</small>' : '<small>Belum dijana</small>'}</div></div>
+            <div class="v ${fee?.status === 'dibayar' ? 'ok' : fee ? 'bad' : ''}" style="font-size:15px">${fee ? (fee.status === 'dibayar' ? 'Dibayar' : rm(fee.amount)) : '<small>Belum dijana</small>'}</div></div>
         </div>
         <h2 class="sec-title fancy">Bacaan terkini</h2>
         ${recs.length ? timeline(recs.slice(0, 3)) + (recs.length > 3 ? `<div style="margin:4px 16px 0"><button class="btn ghost block" data-act="tab" data-tab="hafazan">Lihat semua bacaan</button></div>` : '')
@@ -1407,10 +1400,9 @@
     fees() {
       const c = currentChild();
       if (!c) return noChild();
-      const list = [...S.d.fees, ...(S.d.feesWaived || [])].filter((f) => f.student_id === c.id).sort((a, b) => (a.period < b.period ? 1 : -1));
-      const owed = sum(list.filter((f) => f.status === 'belum_bayar'), (f) => f.amount);
+      const list = S.d.fees.filter((f) => f.student_id === c.id);
+      const owed = sum(list.filter((f) => f.status !== 'dibayar'), (f) => f.amount);
       const paidTotal = sum(list.filter((f) => f.status === 'dibayar'), (f) => f.amount);
-      const waivedNote = (f) => f.period === monthStart() ? 'Dikira selepas anak hadir bulan ini' : 'Tidak dikenakan: tiada kehadiran';
       const seal = '<svg class="seal" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4l11 27 27-11-11 27 27 11-27 11 11 27-27-11-11 27-11-27-27 11 11-27L4 50l27-11L20 12l27 11z" fill="currentColor"/></svg>';
       return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
         <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
@@ -1427,8 +1419,8 @@
           ${owed && !onlinePay() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
         </div>
         <h2 class="sec-title fancy">Sejarah yuran</h2>
-        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${f.status === 'tiada_kehadiran' ? esc(waivedNote(f)) : rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${f.status !== 'tiada_kehadiran' && feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-          ${f.status === 'tiada_kehadiran' ? `<span class="badge">${f.period === monthStart() ? 'Belum dikira' : 'Tidak dikenakan'}</span>` : f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
+        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
+          ${f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
             : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
@@ -2481,7 +2473,7 @@
 
   // Rancangan jana yuran bulanan (termasuk diskaun adik-beradik).
   function feePlan(amtFallback) {
-    const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+    const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
     const d = sibDisc();
     const rank = new Map();
     families().forEach((g) => g.filter((x) => monthlyFeeOf(x) != null).forEach((x, i) => rank.set(x.id, i)));
@@ -2503,18 +2495,6 @@
     const byName = (a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id));
     return { t, prog, u: unpaid.filter(m).sort(byName), pd: paid.filter(m).sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')) || byName(a, b)) };
   }
-  // Yuran yang tidak dikenakan kerana pelajar tidak hadir langsung bulan itu (dikawal oleh pangkalan data)
-  function waivedBlock() {
-    const list = (S.d.feesWaived || []).filter((f) => f.period === S.month)
-      .sort((a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id), 'ms'));
-    if (!list.length) return '';
-    const cur = S.month === monthStart();
-    return `<details class="fold waived"><summary><span>Tidak dikenakan: tiada kehadiran</span><span class="badge">${list.length} pelajar · ${rm(sum(list, (f) => f.amount))}</span></summary>
-      <p class="hint" style="margin:0 16px 8px">${cur ? 'Pelajar ini belum hadir langsung bulan ini. Yuran akan dikira sendiri sebaik pelajar hadir sekali.' : 'Pelajar ini tidak hadir langsung bulan itu, jadi yuran tidak dikenakan.'} Yuran ini tidak dikira sebagai tunggakan dan tidak dihantar peringatan.</p>
-      ${list.map((f) => `<div class="row urow"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div><div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${rm(f.amount)}</div></div>
-        <div class="row-btns"><button class="btn ghost sm" data-act="feePay" data-id="${f.id}" title="Ibu bapa bayar lebih awal">Tanda dibayar</button></div></div>`).join('')}</details>`;
-  }
-
   function feeLists(unpaid, paid, row) {
     const { t, prog, u, pd } = feeFiltered(unpaid, paid);
     const tab = S.feeTab === 'sudah' ? 'sudah' : 'belum';
@@ -2687,11 +2667,7 @@
 
   /* ---------- Tindakan (klik) ---------- */
   const ACT = {
-    tab(el) {
-      S.tab = el.dataset.tab; render(); window.scrollTo(0, 0);
-      // Status yuran berubah bila kehadiran direkod (yuran tiada kehadiran), jadi muat semula bila halaman Yuran dibuka
-      if (S.tab === 'fees' && (isAdmin() || S.profile?.role === 'penjaga') && Date.now() - (S.feesAt || 0) > 20000) { S.feesAt = Date.now(); refresh('fees').then(() => { if (S.tab === 'fees') render(); }).catch(() => {}); }
-    },
+    tab(el) { S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
     kidAdd(el) {
       const box = $('#kidRows'); if (!box) return;
@@ -2940,7 +2916,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -3033,7 +3009,7 @@
 
     feeMonth(el) { S.month = shiftMonth(S.month, +el.dataset.n); render(); },
     genFees() {
-      const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       const todo = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id));
       const feeOf = (s) => monthlyFeeOf(s);
       const withFee = todo.filter((s) => feeOf(s) != null);
@@ -3394,7 +3370,7 @@
       const raw = new FormData(f).get('amount');
       const amt = raw == null ? null : Number(raw);
       if (raw != null && !(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
-      const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       void have;
       const rows = feePlan(amt);
       if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }

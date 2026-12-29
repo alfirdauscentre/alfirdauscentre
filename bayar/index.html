@@ -31,6 +31,8 @@
   .btn:disabled { opacity:.6; cursor:wait; }
   .btn.wa { background:#1FAF57; margin-top:10px; }
   .btn.ghost { background:#fff; color:var(--g8); border:1px solid var(--line); margin-top:10px; }
+  .chs { display:grid; gap:10px; }
+  .btn.alt { background:#fff; color:var(--g8); border:1.5px solid var(--g6); }
   .note { font-size:12.5px; color:var(--mut); text-align:center; margin:12px 0 0; }
   .ok, .err, .wait { text-align:center; padding:8px 0; }
   .ok .ic, .err .ic { width:64px; height:64px; border-radius:50%; display:grid; place-items:center; margin:0 auto 10px; font-size:32px; }
@@ -50,15 +52,17 @@
   <p>Bayaran yuran pengajian</p>
 </header>
 <main><div class="card" id="box"><div class="wait"><div class="spin"></div><p>Memuatkan maklumat yuran…</p></div></div></main>
-<footer>Bayaran selamat melalui perbankan online (FPX) ToyyibPay.<br>Pertanyaan: 010-242 7232</footer>
+<footer>Bayaran selamat melalui Bayarcash.<br>Pertanyaan: 010-242 7232</footer>
 <script src="../js/config.js"></script>
 <script>
 (function () {
   var C = window.APP_CONFIG || {};
-  var FN = C.SUPABASE_URL + '/functions/v1/toyyibpay';
+  var FN = C.SUPABASE_URL + '/functions/v1/bayarcash';
   var qs = new URLSearchParams(location.search);
   var token = (qs.get('t') || '').split('?')[0];
   var box = document.getElementById('box');
+  var CH = { 1: 'FPX (perbankan online)', 6: 'DuitNow QR', 16: "Touch 'n Go eWallet", 12: 'Kad debit / kredit' };
+  var OK_URL = /^https:\/\/([a-z0-9-]+\.)*(bayar\.cash|bayarcash\.com|bayarcash-sandbox\.com)\//i;
   var WA = 'https://wa.me/60102427232?text=' + encodeURIComponent('Assalamualaikum, saya ingin bertanya tentang yuran.');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function rm(n) { return 'RM ' + Number(n || 0).toFixed(2); }
@@ -79,32 +83,35 @@
       box.innerHTML = '<div class="lbl">Yuran untuk</div><div class="kids">' + esc((d.kids || []).join(', ')) + '</div>'
         + '<ul>' + d.fees.map(function (f) { return '<li><span>' + esc(f.label) + (multi ? '<small>' + esc(f.kid) + '</small>' : '') + '</span><b>' + rm(f.amount) + '</b></li>'; }).join('') + '</ul>'
         + '<div class="total"><span>Jumlah</span><b>' + rm(d.total) + '</b></div>'
-        + (d.online ? '<button class="btn" id="pay">Bayar ' + rm(d.total) + ' (FPX)</button><p class="note">Satu bayaran untuk semua yuran di atas. Tiada caj tambahan.</p>'
+        + (d.online ? '<div class="lbl" style="margin-bottom:8px">Pilih cara bayar</div><div class="chs">' + (d.channels || [1]).map(function (c, i) {
+              return '<button class="btn' + (i ? ' alt' : '') + '" data-ch="' + Number(c) + '">' + esc(CH[c] || 'Bayar') + '</button>'; }).join('') + '</div>'
+            + '<p class="note">Satu bayaran ' + rm(d.total) + ' untuk semua yuran di atas, melalui halaman selamat Bayarcash.</p>'
           : '<p class="note" style="margin-bottom:6px">Bayaran online belum dibuka. Sila bayar di pusat atau hubungi kami.</p>')
         + '<a class="btn ' + (d.online ? 'ghost' : 'wa') + '" href="' + WA + '" target="_blank" rel="noopener">Hubungi pusat</a>';
-      var b = document.getElementById('pay');
-      if (b) b.onclick = function () {
-        b.disabled = true; b.textContent = 'Menyediakan bayaran…';
-        call({ action: 'public_create', token: token }).then(function (r) {
-          if (!r.url || !/^https:\/\/(dev\.)?toyyibpay\.com\//.test(r.url)) throw new Error('Pautan bayaran tidak sah.');
-          location.href = r.url;
-        }).catch(function (e) { b.disabled = false; b.textContent = 'Cuba lagi'; alert(e.message); });
-      };
+      Array.prototype.forEach.call(box.querySelectorAll('[data-ch]'), function (b) {
+        b.onclick = function () {
+          var label = b.textContent; b.disabled = true; b.textContent = 'Menyediakan bayaran…';
+          call({ action: 'public_create', token: token, channel: Number(b.getAttribute('data-ch')) }).then(function (r) {
+            if (!r.url || !OK_URL.test(r.url)) throw new Error('Pautan bayaran tidak sah.');
+            location.href = r.url;
+          }).catch(function (e) { b.disabled = false; b.textContent = label; alert(e.message); });
+        };
+      });
     });
   }
-  function verify(code, tries) {
+  function verify(code, st, tries) {
     box.innerHTML = '<div class="wait"><div class="spin"></div><p>Mengesahkan bayaran…</p></div>';
-    return call({ action: 'public_verify', token: token, bill_code: code }).then(function (r) {
+    return call({ action: 'public_verify', token: token, order: code }).then(function (r) {
       if (r.status === 'paid') { history.replaceState(null, '', '?t=' + encodeURIComponent(token)); return done('Bayaran berjaya'); }
-      if (r.status === 'pending' && tries < 4) return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return verify(code, tries + 1); });
+      if (r.status === 'pending' && tries < 4) return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return verify(code, st, tries + 1); });
       history.replaceState(null, '', '?t=' + encodeURIComponent(token));
-      if (r.status === 'failed') { alert('Bayaran tidak berjaya. Sila cuba lagi.'); }
+      if (r.status === 'failed' || ['2', '4', '5'].indexOf(st) >= 0) { alert('Bayaran tidak berjaya atau dibatalkan. Tiada wang ditolak.'); }
       return show();
     });
   }
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return err('Pautan tidak lengkap. Sila buka semula pautan daripada mesej WhatsApp pusat.');
-  var code = qs.get('billcode') || (location.search.match(/billcode=([A-Za-z0-9]+)/) || [])[1];
-  (code ? verify(code, 0) : show()).catch(function (e) { err(e.message); });
+  var code = (qs.get('o') || qs.get('order_number') || '').replace(/[^A-Za-z0-9]/g, '');
+  (code ? verify(code, qs.get('status') || '', 0) : show()).catch(function (e) { err(e.message); });
 })();
 </script>
 </body>

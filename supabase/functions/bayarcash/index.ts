@@ -181,7 +181,7 @@ async function createForParent(req: Request, userId: string, feeIds: string[], c
   if (!ids.length) return json(req, { error: "Tiada yuran dipilih." }, 400);
   const { data: fees, error } = await admin.from("fees").select("id,student_id,period,amount,status,fee_type").in("id", ids);
   if (error || !fees || fees.length !== ids.length) return json(req, { error: "Yuran tidak ditemui." }, 404);
-  if (fees.some((f) => f.status !== "belum_bayar")) return json(req, { error: "Sebahagian yuran ini sudah dibayar atau tidak dikenakan. Sila muat semula halaman." }, 409);
+  if (fees.some((f) => f.status === "dibayar")) return json(req, { error: "Sebahagian yuran ini sudah dibayar. Sila muat semula halaman." }, 409);
 
   const sids = [...new Set(fees.map((f) => f.student_id))];
   const { data: links } = await admin.from("student_guardians").select("student_id").eq("guardian_id", userId).in("student_id", sids);
@@ -208,7 +208,7 @@ async function linkOf(token: string) {
 }
 async function owedFees(sids: string[]) {
   const { data } = await admin.from("fees").select("id,student_id,period,amount,status,fee_type")
-    .in("student_id", sids).eq("status", "belum_bayar").gt("amount", 0).order("period");
+    .in("student_id", sids).neq("status", "dibayar").gt("amount", 0).order("period");
   return (data ?? []) as Fee[];
 }
 const feeLabel = (f: Fee) => {
