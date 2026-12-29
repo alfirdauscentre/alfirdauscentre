@@ -93,6 +93,7 @@
     family: '<circle cx="8" cy="7" r="2.8"/><circle cx="16.5" cy="9" r="2.2"/><path d="M3 20c0-3.4 2.2-6 5-6s5 2.6 5 6"/><path d="M13.5 20c.2-2.8 1.4-4.6 3-4.6s3 1.8 3.2 4.6"/>',
     bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+    pin: '<path d="M12 21s-6.5-6.1-6.5-11.2A6.5 6.5 0 0 1 12 3.3a6.5 6.5 0 0 1 6.5 6.5C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/>',
     user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -109,7 +110,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -148,7 +149,12 @@
       S.d.hafazan = await q(sb.from('hafazan_records').select('*')
         .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(isStaff() ? 300 : 1000));
     },
-    fees: async () => { S.d.fees = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false })); },
+    fees: async () => {
+      const all = await q(sb.from('fees').select('*').gte('period', shiftMonth(monthStart(), -12)).order('period', { ascending: false }));
+      // 'tiada_kehadiran': pelajar tidak hadir langsung bulan itu, yuran tidak dikenakan (diasingkan supaya tidak dikira tunggakan)
+      S.d.fees = all.filter((f) => f.status !== 'tiada_kehadiran');
+      S.d.feesWaived = all.filter((f) => f.status === 'tiada_kehadiran');
+    },
     teachers: async () => { S.d.teachers = await q(sb.from('teachers').select('*').order('full_name')); },
     tclasses: async () => { S.d.tclasses = await q(sb.from('teacher_classes').select('teacher_id,halaqah_id')); },
     sfaces: async () => { S.d.sfaces = await q(sb.from('student_faces').select('student_id')); },
@@ -854,6 +860,7 @@
         ${onlinePay() ? payCard(paid) : ''}
         ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
+        ${waivedBlock()}
         ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">Bayaran tunai sahaja. <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan bayaran online</button></p>` : ''}
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
     },
@@ -1337,6 +1344,7 @@
       const rate = attRate(c.id);
       const m = monthStart();
       const fee = S.d.fees.find((f) => f.student_id === c.id && f.period === m && isMonthly(f));
+      const waivedNow = !fee && (S.d.feesWaived || []).some((f) => f.student_id === c.id && f.period === m && isMonthly(f));
       const owed = sum(S.d.fees.filter((f) => f.student_id === c.id && f.status !== 'dibayar'), (f) => f.amount);
       const kls = classesOf(c); const kelas = kls[0];
       const cat = kelas?.category || 'tahfiz';
@@ -1361,7 +1369,7 @@
           <div class="tile t-green"><div class="ic">${icon('cal')}</div><div class="k">Kehadiran 30 hari</div><div class="v">${rate === null ? '<small>Tiada rekod</small>' : rate + '<small>%</small>'}</div></div>
           <div class="tile t-blue"><div class="ic">${icon('book')}</div><div class="k">Bacaan terakhir</div><div class="v" style="font-size:15px">${last ? esc(relDay(last.recorded_on)) : '<small>Belum ada</small>'}</div></div>
           <div class="tile ${owed ? 't-red' : 't-gold'}"><div class="ic">${icon('coin')}</div><div class="k">Yuran ${esc(fmtMonth(m).split(' ')[0])}</div>
-            <div class="v ${fee?.status === 'dibayar' ? 'ok' : fee ? 'bad' : ''}" style="font-size:15px">${fee ? (fee.status === 'dibayar' ? 'Dibayar' : rm(fee.amount)) : '<small>Belum dijana</small>'}</div></div>
+            <div class="v ${fee?.status === 'dibayar' ? 'ok' : fee ? 'bad' : ''}" style="font-size:15px">${fee ? (fee.status === 'dibayar' ? 'Dibayar' : rm(fee.amount)) : waivedNow ? '<small>Belum dikira</small>' : '<small>Belum dijana</small>'}</div></div>
         </div>
         <h2 class="sec-title fancy">Bacaan terkini</h2>
         ${recs.length ? timeline(recs.slice(0, 3)) + (recs.length > 3 ? `<div style="margin:4px 16px 0"><button class="btn ghost block" data-act="tab" data-tab="hafazan">Lihat semua bacaan</button></div>` : '')
@@ -1400,9 +1408,10 @@
     fees() {
       const c = currentChild();
       if (!c) return noChild();
-      const list = S.d.fees.filter((f) => f.student_id === c.id);
-      const owed = sum(list.filter((f) => f.status !== 'dibayar'), (f) => f.amount);
+      const list = [...S.d.fees, ...(S.d.feesWaived || [])].filter((f) => f.student_id === c.id).sort((a, b) => (a.period < b.period ? 1 : -1));
+      const owed = sum(list.filter((f) => f.status === 'belum_bayar'), (f) => f.amount);
       const paidTotal = sum(list.filter((f) => f.status === 'dibayar'), (f) => f.amount);
+      const waivedNote = (f) => f.period === monthStart() ? 'Dikira selepas anak hadir bulan ini' : 'Tidak dikenakan: tiada kehadiran';
       const seal = '<svg class="seal" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4l11 27 27-11-11 27 27 11-27 11 11 27-27-11-11 27-11-27-27 11 11-27L4 50l27-11L20 12l27 11z" fill="currentColor"/></svg>';
       return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
         <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
@@ -1419,8 +1428,8 @@
           ${owed && !onlinePay() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
         </div>
         <h2 class="sec-title fancy">Sejarah yuran</h2>
-        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-          ${f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
+        <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${f.status === 'tiada_kehadiran' ? esc(waivedNote(f)) : rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${f.status !== 'tiada_kehadiran' && feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
+          ${f.status === 'tiada_kehadiran' ? `<span class="badge">${f.period === monthStart() ? 'Belum dikira' : 'Tidak dikenakan'}</span>` : f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
             : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
@@ -1481,7 +1490,10 @@
       faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODELS),
       faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODELS),
       faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODELS)
-    ])).catch((e) => { facePromise = null; throw e; });
+    ]));
+    // Jangan tergantung: had masa 60 saat untuk muat turun model (~7 MB)
+    facePromise = Promise.race([facePromise, new Promise((_, bad) => setTimeout(() => bad(new Error('Model imbasan muka terlalu lama dimuatkan. Semak internet, atau guna butang "Saya hadir".')), 60000))])
+      .catch((e) => { facePromise = null; throw e; });
     return facePromise;
   }
 
@@ -1993,6 +2005,29 @@
       </form>`;
   }
   // Slot kehadiran guru (sahkan hadir / pulang) + peringatan tuntutan
+  /* Lokasi: guru sahkan hadir dengan satu butang, lokasi telefon disemak oleh pelayan */
+  const centreSet = () => S.d.tetapan?.centre_lat != null && S.d.tetapan?.centre_lng != null;
+  const fmtDist = (m) => (m == null ? '-' : Number(m) >= 1000 ? `${(Number(m) / 1000).toFixed(1)} km` : `${Math.round(Number(m))} m`);
+  function getPos() {
+    return new Promise((ok, bad) => {
+      if (!navigator.geolocation) { bad(new Error('Telefon atau pelayar ini tidak menyokong lokasi.')); return; }
+      navigator.geolocation.getCurrentPosition(
+        (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+        (e) => bad(new Error(e.code === 1 ? 'Akses lokasi ditolak. Benarkan Lokasi untuk alfirdauscentre.com dalam tetapan pelayar, kemudian cuba lagi.'
+          : e.code === 3 ? 'Lokasi mengambil masa terlalu lama. Pastikan GPS / Lokasi telefon dihidupkan, kemudian cuba lagi.'
+          : 'Lokasi tidak dapat dikesan. Hidupkan GPS / Lokasi telefon, kemudian cuba lagi.')),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+    });
+  }
+  function centreCard() {
+    const c = S.d.tetapan || {}; const r = Number(c.centre_radius || 150);
+    return `<div class="pay-card centre-card"><div class="grow"><b>${icon('pin')}Lokasi pusat untuk kehadiran guru</b>
+      <small>${centreSet() ? `Ditetapkan. Guru hanya boleh tekan "Saya hadir" dalam lingkungan ${fmtDist(r)} dari pusat.` : '<span style="color:var(--red)">Belum ditetapkan.</span> Guru boleh sahkan hadir dari mana-mana. Tetapkan sambil anda berada di pusat.'}</small>
+      <div class="pay-ch" role="group" aria-label="Jarak dibenarkan">${[100, 150, 300].map((m) => `<button class="chip" data-act="centreRadius" data-m="${m}" aria-pressed="${r === m}">${m} m</button>`).join('')}</div></div>
+      <button class="btn ${centreSet() ? 'ghost ' : ''}sm" data-act="centreSet">${centreSet() ? 'Tetapkan semula' : 'Tetapkan di sini'}</button></div>`;
+  }
+  const methodTxt = (m, d) => (m === 'lokasi' ? ` · lokasi ${fmtDist(d)}` : m === 'tanpa_lokasi' ? ' · tanpa lokasi' : '');
+
   function myAttCard() {
     const t = myTeacher();
     if (!t) return isAdmin() ? '' : `<div class="myatt"><div class="grow"><b>Akaun belum dipautkan kepada rekod guru</b>
@@ -2002,18 +2037,16 @@
     const a = myAttToday();
     const remind = a && !claimedToday();
     const face = (S.d.tfaces || []).some((f) => f.teacher_id === t.id);
-    const btn = face
-      ? (!a ? `<button class="btn" data-act="selfScan" data-m="masuk">${icon('user')}Imbas masuk</button>`
-        : !a.clock_out ? `<button class="btn gold" data-act="selfScan" data-m="keluar">${icon('user')}Imbas keluar</button>` : '<span class="badge ok">Selesai</span>')
-      : (!a ? '<button class="btn" data-act="selfClock" data-a="masuk">Sahkan hadir</button>'
-        : !a.clock_out ? '<button class="btn gold" data-act="selfClock" data-a="keluar">Pulang</button>' : '<span class="badge ok">Selesai</span>');
+    const btn = !a ? `<button class="btn" data-act="selfClock" data-a="masuk">${icon('pin')}Saya hadir</button>`
+        : !a.clock_out ? `<button class="btn gold" data-act="selfClock" data-a="keluar">${icon('pin')}Pulang</button>` : '<span class="badge ok">Selesai</span>';
+    const faceAlt = face && (!a || !a.clock_out) ? `<button class="link" data-act="selfScan" data-m="${a ? 'keluar' : 'masuk'}">atau imbas muka</button>` : '';
     return `<div class="myatt${a ? (a.clock_out ? ' done' : ' in') : ''}">
         <div class="grow"><b>Kehadiran saya hari ini</b>
-          <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : face ? 'Tekan "Imbas masuk" bila tiba di kelas.' : 'Belum disahkan. Tekan "Sahkan hadir" bila tiba di kelas.'}</small></div>
-        ${btn}
+          <small>${a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? ` · Pulang ${klClock(a.clock_out)} · ${hm(minsOf(a))}` : ' · sedang mengajar'}` : 'Tekan "Saya hadir" bila tiba di pusat. Lokasi telefon akan disemak.'}</small></div>
+        <div class="myatt-btns">${btn}${faceAlt}</div>
       </div>
-      ${face ? `${askG}<div class="myatt-face ok">${icon('check')}<span>Muka anda sudah didaftar. Imbas dari telefon sendiri, di mana-mana.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
-        : `${askG}<button class="myatt-face" data-act="selfEnroll">${icon('user')}<span><b>Daftar muka saya</b><small>Sekali sahaja, kira-kira 30 saat. Selepas itu imbas masuk dan keluar dari telefon sendiri.</small></span><span aria-hidden="true">›</span></button>`}
+      ${askG}${face ? `<div class="myatt-face ok">${icon('check')}<span>Imbas muka (pilihan) sudah didaftar.</span><button class="link" data-act="selfEnroll">Daftar semula</button></div>`
+        : `<div class="myatt-face ok" style="color:inherit">${icon('user')}<span>Imbas muka ialah pilihan. Butang "Saya hadir" sudah mencukupi.</span><button class="link" data-act="selfEnroll">Daftar muka</button></div>`}
       ${remind ? `<button class="remind-card" data-act="claimNow"><b>🔔 Jangan lupa isi tuntutan hari ini</b><small>${a.clock_out ? 'Anda sudah pulang tetapi tuntutan hari ini belum diisi.' : 'Isi tuntutan sebelum pulang. Tekan di sini.'}</small></button>` : ''}`;
   }
   function claimNowSheet() {
@@ -2473,7 +2506,7 @@
 
   // Rancangan jana yuran bulanan (termasuk diskaun adik-beradik).
   function feePlan(amtFallback) {
-    const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+    const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
     const d = sibDisc();
     const rank = new Map();
     families().forEach((g) => g.filter((x) => monthlyFeeOf(x) != null).forEach((x, i) => rank.set(x.id, i)));
@@ -2495,6 +2528,18 @@
     const byName = (a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id));
     return { t, prog, u: unpaid.filter(m).sort(byName), pd: paid.filter(m).sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')) || byName(a, b)) };
   }
+  // Yuran yang tidak dikenakan kerana pelajar tidak hadir langsung bulan itu (dikawal oleh pangkalan data)
+  function waivedBlock() {
+    const list = (S.d.feesWaived || []).filter((f) => f.period === S.month)
+      .sort((a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id), 'ms'));
+    if (!list.length) return '';
+    const cur = S.month === monthStart();
+    return `<details class="fold waived"><summary><span>Tidak dikenakan: tiada kehadiran</span><span class="badge">${list.length} pelajar · ${rm(sum(list, (f) => f.amount))}</span></summary>
+      <p class="hint" style="margin:0 16px 8px">${cur ? 'Pelajar ini belum hadir langsung bulan ini. Yuran akan dikira sendiri sebaik pelajar hadir sekali.' : 'Pelajar ini tidak hadir langsung bulan itu, jadi yuran tidak dikenakan.'} Yuran ini tidak dikira sebagai tunggakan dan tidak dihantar peringatan.</p>
+      ${list.map((f) => `<div class="row urow"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div><div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${rm(f.amount)}</div></div>
+        <div class="row-btns"><button class="btn ghost sm" data-act="feePay" data-id="${f.id}" title="Ibu bapa bayar lebih awal">Tanda dibayar</button></div></div>`).join('')}</details>`;
+  }
+
   function feeLists(unpaid, paid, row) {
     const { t, prog, u, pd } = feeFiltered(unpaid, paid);
     const tab = S.feeTab === 'sudah' ? 'sudah' : 'belum';
@@ -2603,8 +2648,9 @@
     const faceN = (id) => S.d.tfaces.filter((f) => f.teacher_id === id).length;
     const dayRows = act.map((t) => {
       const a = att.get(t.id);
-      const detail = a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? `, keluar ${klClock(a.clock_out)} (${hm(minsOf(a))})` : isToday ? ', belum keluar' : ', tiada imbasan keluar'}`
-        : isToday ? 'Belum imbas' : 'Tiada rekod';
+      const how = a ? (a.in_method ? methodTxt(a.in_method, a.in_geo_m) : a.in_distance != null ? ' · imbas muka' : '') : '';
+      const detail = a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? `, keluar ${klClock(a.clock_out)} (${hm(minsOf(a))})` : isToday ? ', belum keluar' : ', tiada rekod keluar'}${how}`
+        : isToday ? 'Belum hadir' : 'Tiada rekod';
       const badge = a ? (isLate(a, t) ? '<span class="badge warn">Lewat</span>' : '<span class="badge ok">Hadir</span>')
         : isToday ? '<span class="badge">Belum</span>' : '<span class="badge bad">Tidak hadir</span>';
       return `<div class="row"><div class="grow"><div class="t">${esc(t.full_name)}</div><div class="s">${detail}</div></div>${badge}
@@ -2624,7 +2670,8 @@
         <button class="btn ${n ? 'ghost' : ''} sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula' : 'Daftar muka'}</button></div>`;
     }).join('');
     return `<div class="page-head"><button class="back" data-act="tab" data-tab="more">‹ Lagi</button><h1>Kehadiran guru</h1></div>
-      <div style="margin:12px 16px 0"><button class="btn gold block" data-act="kioskOpen">Buka mod kiosk (imbas muka)</button>
+      <div style="margin:12px 16px 0">${centreCard()}</div>
+      <div style="margin:12px 16px 0"><button class="btn ghost block" data-act="kioskOpen">Buka mod kiosk (imbas muka, pilihan)</button>
         <p class="hint" style="margin-top:8px">Letakkan tablet atau telefon di pintu masuk. Untuk peranti khas, daftar akaun di Portal Pihak Pusat dan tukar peranannya kepada “Peranti kiosk”.</p></div>
       <div class="month-nav"><button class="icon-btn" data-act="guruDay" data-n="-1" aria-label="Hari sebelum">‹</button>
         <strong>${esc(fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</strong>
@@ -2667,7 +2714,11 @@
 
   /* ---------- Tindakan (klik) ---------- */
   const ACT = {
-    tab(el) { S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
+    tab(el) {
+      S.tab = el.dataset.tab; render(); window.scrollTo(0, 0);
+      // Status yuran berubah bila kehadiran direkod (yuran tiada kehadiran), jadi muat semula bila halaman Yuran dibuka
+      if (S.tab === 'fees' && (isAdmin() || S.profile?.role === 'penjaga') && Date.now() - (S.feesAt || 0) > 20000) { S.feesAt = Date.now(); refresh('fees').then(() => { if (S.tab === 'fees') render(); }).catch(() => {}); }
+    },
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
     kidAdd(el) {
       const box = $('#kidRows'); if (!box) return;
@@ -2848,10 +2899,19 @@
     async selfClock(el) {
       const a = el.dataset.a;
       if (a === 'keluar' && !confirm('Sahkan anda mahu pulang sekarang?')) return;
-      el.disabled = true;
+      el.disabled = true; const label = el.innerHTML; el.textContent = 'Menyemak lokasi…';
       try {
-        const { data, error } = await sb.rpc('teacher_self_clock', { p_action: a });
+        let pos = null;
+        if (centreSet()) pos = await getPos();
+        const { data, error } = await sb.rpc('teacher_self_clock', { p_action: a, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
         if (error) throw error;
+        if (data && data.ok === false) {
+          el.disabled = false; el.innerHTML = label;
+          const why = data.reason === 'jauh' ? `Anda berada kira-kira ${fmtDist(data.distance)} dari pusat. Kehadiran hanya boleh disahkan dalam lingkungan ${fmtDist(data.radius)} dari pusat.`
+            : data.reason === 'kurang_tepat' ? `Lokasi telefon kurang tepat (±${fmtDist(data.accuracy)}). Hidupkan GPS / Lokasi, keluar ke kawasan terbuka sebentar, kemudian cuba lagi.`
+            : 'Lokasi telefon diperlukan. Benarkan akses lokasi untuk laman ini, kemudian cuba lagi.';
+          toast(why, true); return;
+        }
         await refresh('tattToday');
         if (data.action === 'masuk') {
           toast(`Kehadiran disahkan. Masuk ${klClock(data.at)}.`);
@@ -2861,9 +2921,23 @@
           toast(`Pulang ${klClock(data.at)}. Sila isi tuntutan hari ini.`);
           render(); if (!claimedToday()) claimNowSheet();
         } else { toast('Kehadiran hari ini sudah disahkan.'); render(); }
-      } catch (e) { fail(e); el.disabled = false; }
+      } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
+    async centreSet(el) {
+      if (!confirm('Pastikan anda sedang berada di pusat sekarang. Lokasi telefon ini akan dijadikan lokasi pusat. Teruskan?')) return;
+      el.disabled = true; const label = el.textContent; el.textContent = 'Mengesan lokasi…';
+      try {
+        const p = await getPos();
+        if (p.acc > 100) { toast(`Lokasi kurang tepat (±${fmtDist(p.acc)}). Hidupkan GPS dan cuba lagi di kawasan terbuka di pusat.`, true); return; }
+        const data = { ...(S.d.tetapan || {}), centre_lat: Number(p.lat.toFixed(6)), centre_lng: Number(p.lng.toFixed(6)), centre_radius: Number(S.d.tetapan?.centre_radius || 150) };
+        if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), `Lokasi pusat disimpan (ketepatan ±${fmtDist(p.acc)})`)) { await refresh('tetapan'); render(); }
+      } catch (e) { fail(e); } finally { el.disabled = false; el.textContent = label; }
+    },
+    async centreRadius(el) {
+      const data = { ...(S.d.tetapan || {}), centre_radius: Number(el.dataset.m) };
+      if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), `Jarak dibenarkan: ${el.dataset.m} m`)) { await refresh('tetapan'); render(); }
+    },
     async setGender(el) {
       if (await run(() => q(sb.rpc('teacher_set_gender', { p_gender: el.dataset.g })), `Panggilan ditetapkan: ${titleOf(el.dataset.g)}`)) { await refresh('teachers'); render(); }
     },
@@ -2916,7 +2990,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -3009,7 +3083,7 @@
 
     feeMonth(el) { S.month = shiftMonth(S.month, +el.dataset.n); render(); },
     genFees() {
-      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       const todo = S.d.students.filter((s) => s.status === 'aktif' && !have.has(s.id));
       const feeOf = (s) => monthlyFeeOf(s);
       const withFee = todo.filter((s) => feeOf(s) != null);
@@ -3370,7 +3444,7 @@
       const raw = new FormData(f).get('amount');
       const amt = raw == null ? null : Number(raw);
       if (raw != null && !(amt >= 0)) { toast('Masukkan jumlah yuran yang sah.', true); return; }
-      const have = new Set(S.d.fees.filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+      const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
       void have;
       const rows = feePlan(amt);
       if (!rows.length) { toast('Semua pelajar aktif sudah ada yuran bulan ini.'); closeSheet(); return; }
@@ -3597,7 +3671,7 @@
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
-      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces');
+      if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();

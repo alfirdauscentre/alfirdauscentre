@@ -1210,3 +1210,7 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 /* Bayarcash: status kunci dan cara bayar */
 .pay-keys{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px}
 .pay-ch{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+/* Kehadiran guru ikut lokasi */
+.myatt-btns{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.myatt-btns .link{font-size:13px}
+.centre-card{margin:0}
