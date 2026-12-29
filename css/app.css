@@ -1216,3 +1216,6 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 .centre-card{margin:0}
 .myatt-rep{display:block;margin:8px 4px 0;font-size:13.5px;text-align:left}
 .counts.c3{grid-template-columns:repeat(3,1fr)}
+.day-counts div.ok b{color:var(--g6)}
+.day-counts div.bad b{color:var(--red)}
+.row-btns .badge{align-self:center}

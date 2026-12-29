@@ -2675,16 +2675,28 @@
     const act = S.d.teachers.filter((t) => t.is_active);
     const att = new Map(S.d.tatt.filter((a) => a.work_date === day).map((a) => [a.teacher_id, a]));
     const faceN = (id) => S.d.tfaces.filter((f) => f.teacher_id === id).length;
-    const dayRows = act.map((t) => {
+    const rowOf = (t) => {
       const a = att.get(t.id);
-      const how = a ? (a.in_method ? methodTxt(a.in_method, a.in_geo_m) : a.in_distance != null ? ' · imbas muka' : '') : '';
-      const detail = a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? `, keluar ${klClock(a.clock_out)} (${hm(minsOf(a))})` : isToday ? ', belum keluar' : ', tiada rekod keluar'}${how}`
+      const how = a ? (a.in_method ? methodTxt(a.in_method, a.in_geo_m) : a.in_distance != null ? ' · imbas muka' : ' · direkod pentadbir') : '';
+      const detail = a ? `Masuk ${klClock(a.clock_in)}${a.clock_out ? `, pulang ${klClock(a.clock_out)} (${hm(minsOf(a))})` : isToday ? ', sedang mengajar' : ', tiada rekod pulang'}${how}`
         : isToday ? 'Belum hadir' : 'Tiada rekod';
-      const badge = a ? (isLate(a, t) ? '<span class="badge warn">Lewat</span>' : '<span class="badge ok">Hadir</span>')
+      const badge = a ? (a.clock_out ? '<span class="badge ok">Hadir</span>' : isToday ? '<span class="badge info">Di pusat</span>' : '<span class="badge warn">Tiada pulang</span>')
         : isToday ? '<span class="badge">Belum</span>' : '<span class="badge bad">Tidak hadir</span>';
-      return `<div class="row"><div class="grow"><div class="t">${esc(t.full_name)}</div><div class="s">${detail}</div></div>${badge}
-        <button class="btn ghost sm" data-act="tattEdit" data-tid="${t.id}" aria-label="${a ? 'Ubah' : 'Tambah'} kehadiran ${esc(t.full_name)}">${a ? 'Ubah' : 'Tambah'}</button></div>`;
-    }).join('');
+      return `<div class="row urow"><div class="grow"><div class="t">${esc(honor(t.full_name, t.gender))}</div><div class="s">${detail}</div></div>
+        <div class="row-btns">${badge}<button class="btn ghost sm" data-act="tattEdit" data-tid="${t.id}" aria-label="${a ? 'Ubah' : 'Tambah'} kehadiran ${esc(t.full_name)}">${a ? 'Ubah' : 'Tambah'}</button></div></div>`;
+    };
+    const hadir = act.filter((t) => att.has(t.id)).sort((x, y) => (att.get(x.id).clock_in < att.get(y.id).clock_in ? -1 : 1));
+    const tiada = act.filter((t) => !att.has(t.id)).sort((x, y) => x.full_name.localeCompare(y.full_name, 'ms'));
+    const diPusat = hadir.filter((t) => !att.get(t.id).clock_out).length;
+    const shareTxt = `Kehadiran guru ${fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}\n\nHadir (${hadir.length}):\n${hadir.map((t, i) => `${i + 1}. ${honor(t.full_name, t.gender)} (${klClock(att.get(t.id).clock_in)})`).join('\n') || '-'}\n\n${isToday ? 'Belum hadir' : 'Tidak hadir'} (${tiada.length}):\n${tiada.map((t, i) => `${i + 1}. ${honor(t.full_name, t.gender)}`).join('\n') || '-'}`;
+    const dayRows = act.length ? `<div class="counts c3 day-counts"><div class="ok"><b class="num">${hadir.length}</b><span>Hadir</span></div>
+        <div><b class="num">${isToday ? diPusat : hadir.filter((t) => att.get(t.id).clock_out).length}</b><span>${isToday ? 'Masih di pusat' : 'Lengkap pulang'}</span></div>
+        <div class="${tiada.length ? 'bad' : ''}"><b class="num">${tiada.length}</b><span>${isToday ? 'Belum hadir' : 'Tidak hadir'}</span></div></div>
+      <div style="margin:10px 16px 0;display:flex;justify-content:flex-end"><a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareTxt)}">${WA_ICON}Kongsi senarai</a></div>
+      <h2 class="sec-title">Hadir <span class="badge ok">${hadir.length}</span></h2>
+      <div class="panel">${hadir.map(rowOf).join('') || `<p class="hint" style="padding:12px 16px">${isToday ? 'Belum ada guru hadir hari ini.' : 'Tiada guru hadir pada hari ini.'}</p>`}</div>
+      <h2 class="sec-title">${isToday ? 'Belum hadir' : 'Tidak hadir'} <span class="badge ${tiada.length ? 'bad' : ''}">${tiada.length}</span></h2>
+      <div class="panel">${tiada.map(rowOf).join('') || '<p class="hint" style="padding:12px 16px">Semua guru hadir. Alhamdulillah.</p>'}</div>` : '';
     const mon = day.slice(0, 7);
     const monAtt = S.d.tatt.filter((a) => a.work_date.startsWith(mon));
     const summary = act.map((t) => {
@@ -2694,19 +2706,20 @@
     const tlist = S.d.teachers.map((t) => {
       const n = faceN(t.id);
       return `<div class="row"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
-        <div class="s">${(() => { const a = (S.d.tattToday || []).find((x) => x.teacher_id === t.id); return a ? `Masuk hari ini ${klClock(a.clock_in)}, ` : ''; })()}${n ? `<span style="color:var(--g6)">muka didaftar</span>` : '<span style="color:var(--red)">belum daftar muka</span>'}</div>
+        <div class="s">${(() => { const a = (S.d.tattToday || []).find((x) => x.teacher_id === t.id); return a ? `Masuk hari ini ${klClock(a.clock_in)}, ` : ''; })()}${n ? `<span style="color:var(--g6)">imbas muka didaftar</span>` : 'imbas muka belum didaftar (pilihan)'}</div>
         <div class="s">${t.profile_id ? 'Akaun log masuk dipautkan' : '<span style="color:var(--gold, #B8860B)">Belum dipautkan kepada akaun log masuk</span>'}</div></button>
-        <button class="btn ${n ? 'ghost' : ''} sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula' : 'Daftar muka'}</button></div>`;
+        <button class="btn ghost sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula muka' : 'Daftar muka'}</button></div>`;
     }).join('');
     return `<div class="page-head"><button class="back" data-act="tab" data-tab="more">‹ Lagi</button><h1>Kehadiran guru</h1></div>
-      <div style="margin:12px 16px 0">${centreCard()}</div>
-      <div style="margin:12px 16px 0"><button class="btn ghost block" data-act="kioskOpen">Buka mod kiosk (imbas muka, pilihan)</button>
-        <p class="hint" style="margin-top:8px">Letakkan tablet atau telefon di pintu masuk. Untuk peranti khas, daftar akaun di Portal Pihak Pusat dan tukar peranannya kepada “Peranti kiosk”.</p></div>
       <div class="month-nav"><button class="icon-btn" data-act="guruDay" data-n="-1" aria-label="Hari sebelum">‹</button>
         <strong>${esc(fmtDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</strong>
         <button class="icon-btn" data-act="guruDay" data-n="1" aria-label="Hari seterusnya"${isToday ? ' disabled' : ''}>›</button></div>
       ${!isToday ? `<div style="text-align:center;margin-top:-4px"><button class="btn ghost sm" data-act="guruDay" data-n="0">Hari ini</button></div>` : ''}
-      <div class="panel">${dayRows || empty('Belum ada guru', 'Tambah guru di bawah, kemudian daftar muka mereka.')}</div>
+      ${dayRows || `<div class="panel">${empty('Belum ada guru', 'Tambah guru di bawah.')}</div>`}
+      <h2 class="sec-title">Tetapan kehadiran</h2>
+      <div style="margin:0 16px">${centreCard()}</div>
+      <div style="margin:12px 16px 0"><button class="btn ghost block" data-act="kioskOpen">Buka mod kiosk (imbas muka, pilihan)</button>
+        <p class="hint" style="margin-top:8px">Letakkan tablet atau telefon di pintu masuk. Untuk peranti khas, daftar akaun di Portal Pihak Pusat dan tukar peranannya kepada “Peranti kiosk”.</p></div>
       ${act.length ? `<h2 class="sec-title">Ringkasan ${esc(fmtMonth(mon + '-01'))}</h2>
       <div class="panel" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Guru</th><th class="num">Hari hadir</th><th class="num">Jumlah masa</th></tr></thead><tbody>${summary}</tbody></table></div>` : ''}
       <h2 class="sec-title">Senarai guru</h2>
