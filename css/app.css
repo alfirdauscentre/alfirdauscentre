@@ -1207,3 +1207,6 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 .panel .row.urow{flex-wrap:wrap;gap:8px 12px}
 .panel .row.urow .grow{min-width:min(100%,220px)}
 @media (max-width:599px){.panel .row.urow .grow{flex-basis:100%}.panel .row.urow .row-btns{width:100%;justify-content:flex-start}}
+/* Bayarcash: status kunci dan cara bayar */
+.pay-keys{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.pay-ch{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
