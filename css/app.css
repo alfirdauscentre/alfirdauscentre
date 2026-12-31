@@ -1237,3 +1237,19 @@ body.dark .alert.warn{color:#F3D27A}
 .via-pick input:focus-visible+span{outline:2px solid var(--g6,#1E8F52);outline-offset:2px}
 form[data-form=feePay] label.f.via-ref{display:none}
 form[data-form=feePay]:has(input[value=pindahan]:checked) label.f.via-ref{display:block}
+/* Bayaran QR DuitNow */
+.qr-pay{margin-top:14px;background:#fff;color:#13201A;border-radius:16px;padding:14px;text-align:center;box-shadow:0 6px 20px -10px rgba(0,0,0,.35)}
+.qr-pay-h{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}
+.qr-pay-h svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.qr-pay img{display:block;width:min(240px,80%);height:auto;margin:8px auto 4px;border-radius:12px}
+.qr-steps{text-align:left;margin:8px 0 10px;padding-left:20px;font-size:13px;line-height:1.5;color:#33433C}
+.qr-steps li{margin:2px 0}
+.qr-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.qr-btns .btn.ghost{color:#0B5A32;border-color:#CFDDD4;background:#fff}
+.fee-pend{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:999px;background:rgba(201,151,31,.2);color:#F3D27A;font-size:12.5px;font-weight:600}
+body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
+.qr-fees{display:grid;gap:6px}
+.qr-fee{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;cursor:pointer}
+.qr-fee input{width:18px;height:18px;accent-color:var(--g6,#1E8F52)}
+.qr-fee:has(input:checked){border-color:var(--g6,#1E8F52)}
+.qr-note{margin:4px 0 0;font-size:13px;color:#7A5A0E;font-weight:600}

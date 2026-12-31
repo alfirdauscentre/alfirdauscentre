@@ -111,7 +111,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -170,6 +170,7 @@
     },
     tetapan: async () => { const r = await q(sb.from('site_content').select('data').eq('key', 'tetapan').maybeSingle()); S.d.tetapan = r?.data || {}; },
     site: async () => { const r = await q(sb.from('site_content').select('data,updated_at').eq('key', 'program').maybeSingle()); S.d.site = r?.data || null; S.siteAt = r?.updated_at || null; },
+    notices: async () => { S.d.notices = await q(sb.from('payment_notices').select('*').order('created_at', { ascending: false }).limit(300)); },
     myatt: async () => {
       const m = S.myAttMonth || (S.myAttMonth = klDay().slice(0, 7) + '-01');
       S.d.myatt = await q(sb.from('teacher_attendance').select('*').gte('work_date', m).lt('work_date', shiftMonth(m, 1)).order('work_date', { ascending: false }));
@@ -721,6 +722,8 @@
       const staffReq = admin ? (S.d.profiles || []).filter((p) => p.staff_request && p.role === 'penjaga').length : 0;
       const linkReq = admin ? (S.d.linkreqs || []).filter((r) => r.status === 'menunggu').length : 0;
       if (admin && (S.d.guardians || []).length) { const rc = regCounts(); const left = rc.act.length - rc.done; if (left > 0) att.push(['user', 'warn', `${left} pelajar belum ada ibu bapa berdaftar`, `${rc.done}/${rc.act.length} sudah daftar · tekan untuk semak`, 'data-act="regGo"']); }
+      const qrWait = admin ? pendingNotices().length : 0;
+      if (qrWait) att.push(['coin', 'warn', `${qrWait} bayaran QR menunggu pengesahan`, `Jumlah ${rm(sum(pendingNotices(), (n) => n.amount))} · semak di Yuran`, 'data-act="nav" data-tab="fees"']);
       if (linkReq) att.push(['user', 'warn', `${linkReq} permohonan pautan anak`, 'Semak dan pautkan di Ibu bapa', 'data-act="nav" data-tab="ibubapa"']);
       if (staffReq) att.push(['user', 'warn', `${staffReq} permohonan staf baharu`, 'Luluskan di Pengguna & peranan', 'data-act="nav" data-tab="users"']);
       if (admin && claimWait.length) att.push(['clock', 'warn', `${claimWait.length} tuntutan guru menunggu kelulusan`, `Jumlah ${rm(sum(claimWait, (c) => c.amount))}`, 'data-act="nav" data-tab="tuntutan"']);
@@ -856,7 +859,7 @@
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         <div class="row-btns">${f.status === 'dibayar'
           ? `<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}">Resit</button><button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
-          : `${(() => { const l = remindLink(famOf(f.student_id)); return l ? `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="${l}" title="Peringatan WhatsApp" aria-label="Peringatan WhatsApp kepada penjaga ${esc(stuName(f.student_id))}">${WA_ICON}</a>` : ''; })()}<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button><button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div></div>`;
+          : `${(() => { const l = remindLink(famOf(f.student_id)); return l ? `<a class="btn wa sm icon-only" target="_blank" rel="noopener" href="${l}" title="Peringatan WhatsApp" aria-label="Peringatan WhatsApp kepada penjaga ${esc(stuName(f.student_id))}">${WA_ICON}</a>` : ''; })()}<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button>${isPendingFee(f) ? '<span class="badge warn">QR menunggu</span>' : ''}<button class="btn sm" data-act="feePay" data-id="${f.id}">Tanda dibayar</button>`}</div></div>`;
       return `<div class="page-head"><h1>Yuran</h1></div>
         <div class="month-nav"><button class="icon-btn" data-act="feeMonth" data-n="-1" aria-label="Bulan sebelum">‹</button><strong>${esc(fmtMonth(S.month))}</strong><button class="icon-btn" data-act="feeMonth" data-n="1" aria-label="Bulan seterusnya">›</button></div>
         <div class="panel"><dl class="ledger">
@@ -864,6 +867,7 @@
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
         <p class="hint" style="margin:8px 16px 0">Yuran bulanan dijana secara automatik mengikut yuran kelas setiap pelajar.${S.month > monthStart() ? ' Yuran bulan ini akan dijana bila bulan bermula.' : ''}</p>
         ${noClassFee && S.month <= monthStart() ? `<div class="alert warn" style="margin:10px 16px 0">${noClassFee} pelajar aktif tiada yuran kelas, jadi yuran mereka tidak dapat dijana. Tetapkan yuran bulanan di <b>Kelas → Ubah</b>, atau masukkan pelajar ke dalam kelas. <button class="link" data-act="genFees">Jana secara manual</button></div>` : ''}
+        ${noticeBlock()}
         ${classFeeTable(feeM)}
         ${unpaid.length ? `<div style="margin:10px 16px 0"><button class="btn wa block" data-act="feeRemindAll">${WA_ICON}Peringatan yuran WhatsApp</button></div>` : ''}
         ${feeReport()}${sibBlock()}
@@ -871,7 +875,7 @@
         ${feeM.length > 8 ? `<div class="search"><input type="search" id="feeSearch" placeholder="Cari nama pelajar" value="${esc(S.feeSearch || '')}" autocomplete="off" aria-label="Cari yuran pelajar"></div>` : ''}
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
         ${waivedBlock()}
-        ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">Bayaran tunai sahaja. <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan bayaran online</button></p>` : ''}
+        ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">${qrOn() ? 'Ibu bapa boleh bayar dengan QR DuitNow di portal dan pusat mengesahkannya.' : 'Bayaran tunai sahaja.'} <button class="btn ghost sm" data-act="qrToggle" style="margin-left:6px">${qrOn() ? 'Matikan QR' : 'Hidupkan QR'}</button> <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan Bayarcash</button></p>` : ''}
         ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', S.month > monthStart() ? 'Yuran akan dijana secara automatik bila bulan ini bermula.' : 'Tambah pelajar aktif dan tetapkan yuran kelas.') : ''}`;
     },
 
@@ -1420,7 +1424,11 @@
       const c = currentChild();
       if (!c) return noChild();
       const list = [...S.d.fees, ...(S.d.feesWaived || [])].filter((f) => f.student_id === c.id).sort((a, b) => (a.period < b.period ? 1 : -1));
-      const owed = sum(list.filter((f) => f.status === 'belum_bayar'), (f) => f.amount);
+      const owedAll = sum(list.filter((f) => f.status === 'belum_bayar'), (f) => f.amount);
+      const pend = sum(list.filter((f) => f.status === 'belum_bayar' && isPendingFee(f)), (f) => f.amount);
+      const owed = owedAll - pend;
+      const kidsOwe = S.d.fees.filter((f) => f.status === 'belum_bayar' && !isPendingFee(f) && Number(f.amount) > 0 && myKids().some((k) => k.id === f.student_id));
+      const rejected = (S.d.notices || []).filter((n) => n.status === 'ditolak' && n.decided_at && Date.now() - new Date(n.decided_at).getTime() < 14 * 864e5).slice(0, 2);
       const paidTotal = sum(list.filter((f) => f.status === 'dibayar'), (f) => f.amount);
       const waivedNote = (f) => f.period === monthStart() ? 'Dikira selepas anak hadir bulan ini' : 'Tidak dikenakan: tiada kehadiran';
       const seal = '<svg class="seal" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4l11 27 27-11-11 27 27 11-27 11 11 27-27-11-11 27-11-27-27 11 11-27L4 50l27-11L20 12l27 11z" fill="currentColor"/></svg>';
@@ -1428,7 +1436,8 @@
         <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
           <div class="lbl">${owed ? 'Belum dijelaskan' : 'Status yuran'}</div>
           <div class="amt">${owed ? rm(owed) : 'Tiada tunggakan'}</div>
-          <div class="fee-msg">${owed ? (onlinePay() ? `Bayar terus secara online (${chanText()}). Status yuran dikemas kini secara automatik sebaik bayaran berjaya.` : 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.') : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
+          ${pend ? `<div class="fee-pend">${rm(pend)} menunggu pengesahan pusat</div>` : ''}
+          <div class="fee-msg">${owed ? (onlinePay() ? `Bayar terus secara online (${chanText()}). Status yuran dikemas kini secara automatik sebaik bayaran berjaya.` : qrOn() ? 'Bayar dengan QR DuitNow di bawah. Status dikemas kini selepas pusat mengesahkan bayaran.' : 'Sila hubungi pihak pusat untuk membuat bayaran. Status dikemas kini oleh pihak pusat.') : pend ? 'Terima kasih. Bayaran anda sedang disemak oleh pihak pusat.' : `Terima kasih. Jumlah dibayar setakat ini: ${rm(paidTotal)}.`}</div>
           ${(() => { const kids = myKids(); const all = S.d.fees.filter((f) => f.status !== 'dibayar' && Number(f.amount) > 0 && kids.some((k) => k.id === f.student_id));
             const nk = new Set(all.map((f) => f.student_id)).size;
             return onlinePay() && nk > 1 ? `<button class="btn block pay-btn" style="margin-top:14px" data-act="payOnline" data-all="1">${icon('coin')}Bayar semua anak (${nk}) ${rm(sum(all, (f) => f.amount))}</button>
@@ -1436,12 +1445,14 @@
           ${owed && onlinePay() ? (() => { const multi = myKids().filter((k) => S.d.fees.some((f) => f.student_id === k.id && f.status !== 'dibayar' && Number(f.amount) > 0)).length > 1;
             return `<button class="btn block ${multi ? 'ghost ' : ''}pay-btn" style="margin-top:10px" data-act="payOnline" data-sid="${c.id}">${icon('coin')}${multi ? `Bayar ${esc(c.full_name.split(' ')[0])} sahaja` : 'Bayar semua online'} ${rm(owed)}</button>
             <p class="pay-note">${esc(chanText())} melalui Bayarcash.</p>`; })() : ''}
-          ${owed && !onlinePay() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
+          ${kidsOwe.length && !onlinePay() && qrOn() ? qrCard(sum(kidsOwe, (f) => f.amount), !owed ? `Anak lain ada tunggakan ${rm(sum(kidsOwe, (f) => f.amount))}.` : new Set(kidsOwe.map((f) => f.student_id)).size > 1 ? `Jumlah untuk semua anak: ${rm(sum(kidsOwe, (f) => f.amount))}.` : '') : ''}
+          ${owed && !onlinePay() && !qrOn() ? `<a class="btn wa block" style="margin-top:14px" href="${waLink(`Assalamualaikum, saya ingin membuat bayaran yuran untuk ${c.full_name}.`)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp pusat (${CONTACT.phone})</a>` : ''}
         </div>
+        ${rejected.map((n) => `<div class="alert warn" style="margin:12px 16px 0">Notis bayaran ${rm(n.amount)} (${fmtDate(n.paid_on)}) <b>tidak dapat disahkan</b> oleh pusat${n.admin_note ? `: ${esc(n.admin_note)}` : '.'} Sila hubungi ${CONTACT.phone}.</div>`).join('')}
         <h2 class="sec-title fancy">Sejarah yuran</h2>
         <div class="panel">${list.length ? list.map((f) => `<div class="row"><div class="grow"><div class="t">${esc(isMonthly(f) ? fmtMonth(f.period) : 'Yuran pendaftaran')}</div><div class="s">${f.status === 'tiada_kehadiran' ? esc(waivedNote(f)) : rm(f.amount)}${f.paid_on ? `, dibayar ${fmtDate(f.paid_on)}` : ''}</div>${f.status !== 'tiada_kehadiran' && feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
-          ${f.status === 'tiada_kehadiran' ? `<span class="badge">${f.period === monthStart() ? 'Belum dikira' : 'Tidak dikenakan'}</span>` : f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
-            : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
+          ${f.status === 'tiada_kehadiran' ? `<span class="badge">${f.period === monthStart() ? 'Belum dikira' : 'Tidak dikenakan'}</span>` : f.status === 'dibayar' ? `<span class="badge ok">${f.paid_via === 'online' ? 'Dibayar online' : f.paid_via === 'pindahan' ? 'Dibayar (QR)' : 'Dibayar'}</span><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}" style="margin-left:6px">Resit</button>`
+            : isPendingFee(f) ? '<span class="badge warn">Menunggu pengesahan</span>' : onlinePay() ? `<button class="btn sm" data-act="payOnline" data-fid="${f.id}">Bayar</button>` : '<span class="badge bad">Belum bayar</span>'}</div>`).join('')
           : empty('Tiada rekod yuran', 'Yuran bulanan akan dipaparkan di sini.')}</div>`;
     },
 
@@ -2415,16 +2426,60 @@
       <div class="actions"><button class="btn danger" data-act="parentDel" data-id="${id}">Padam akaun ibu bapa</button></div>`, { type: 'parent', id });
   }
 
+  /* ---------- Bayaran QR DuitNow (statik): ibu bapa hantar notis, pusat sahkan ---------- */
+  const QR_IMG = '/images/qr-duitnow.png';
+  const qrOn = () => S.d.tetapan?.qr_pay !== false;
+  const pendingNotices = () => (S.d.notices || []).filter((n) => n.status === 'menunggu');
+  const pendingFeeIds = () => new Set(pendingNotices().flatMap((n) => n.fee_ids || []));
+  const isPendingFee = (f) => pendingFeeIds().has(f.id);
+  async function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 900000) return file;
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82));
+      return blob ? new File([blob], 'resit.jpg', { type: 'image/jpeg' }) : file;
+    } catch { return file; }
+  }
+  function qrCard(total, note) {
+    return `<div class="qr-pay"><div class="qr-pay-h">${icon('card')}<b>Bayar dengan QR DuitNow</b></div>${note ? `<p class="qr-note">${note}</p>` : ''}
+      <img src="${QR_IMG}" alt="Kod QR DuitNow Al Firdaus Learning Enterprise" width="404" height="379" loading="lazy">
+      <ol class="qr-steps"><li>Imbas QR dengan aplikasi bank atau e-dompet (atau simpan gambar QR, kemudian pilih dari galeri).</li>
+        <li>Masukkan jumlah <b>${rm(total)}</b> dan tulis <b>nama anak</b> di ruangan rujukan.</li>
+        <li>Selepas berjaya, tekan <b>Saya sudah bayar</b> di bawah.</li></ol>
+      <div class="qr-btns"><a class="btn ghost sm" href="${QR_IMG}" download="QR-DuitNow-Al-Firdaus.png">Simpan gambar QR</a>
+        <button class="btn sm" data-act="qrPaid">Saya sudah bayar</button></div></div>`;
+  }
+  function noticeFeesTxt(n) {
+    const all = [...S.d.fees, ...(S.d.feesWaived || [])];
+    return (n.fee_ids || []).map((id) => all.find((f) => f.id === id)).filter(Boolean).map((f) => `${stuName(f.student_id).split(' ').slice(0, 2).join(' ')}: ${feeLabel(f)}`).join(' · ');
+  }
+  function noticeBlock() {
+    const list = pendingNotices();
+    if (!list.length) return '';
+    return `<h2 class="sec-title">Bayaran QR untuk disahkan <span class="badge warn">${list.length}</span></h2>
+      <p class="hint" style="margin:0 16px 8px">Semak notifikasi bank / penyata Maybank. Jika wang sudah masuk, tekan <b>Sahkan</b>: yuran terus ditanda dibayar (pindahan / QR).</p>
+      <div class="panel">${list.map((n) => { const p = byId(S.d.profiles || [], n.guardian_id);
+        return `<div class="row urow"><div class="grow"><div class="t">${esc(p?.full_name || 'Ibu bapa')} · ${rm(n.amount)}</div>
+          <div class="s">${esc(noticeFeesTxt(n))}</div>
+          <div class="s">Dibayar ${fmtDate(n.paid_on)}${n.reference ? ` · Rujukan: ${esc(n.reference)}` : ''} · dihantar ${fmtDate(n.created_at.slice(0, 10))}</div></div>
+          <div class="row-btns">${n.receipt_path ? `<button class="btn ghost sm" data-act="noticeReceipt" data-id="${n.id}">Lihat resit</button>` : '<span class="badge">Tiada resit</span>'}
+            <button class="btn ghost sm" data-act="noticeNo" data-id="${n.id}">Tolak</button><button class="btn sm" data-act="noticeOk" data-id="${n.id}">Sahkan</button></div></div>`; }).join('')}</div>`;
+  }
+
   /* ---------- Yuran: peringatan WhatsApp, resit, laporan, diskaun adik-beradik ---------- */
   const famOf = (sid) => families().find((g) => g.some((x) => x.id === sid)) || [byId(S.d.students, sid)].filter(Boolean);
   function remindText(fam) {
-    const owe = S.d.fees.filter((f) => f.status !== 'dibayar' && fam.some((x) => x.id === f.student_id) && Number(f.amount) > 0)
+    const owe = S.d.fees.filter((f) => f.status !== 'dibayar' && !isPendingFee(f) && fam.some((x) => x.id === f.student_id) && Number(f.amount) > 0)
       .sort((a, b) => a.period.localeCompare(b.period));
     if (!owe.length) return '';
     const nm = parentName(fam[0]);
     const lines = owe.map((f) => `• ${stuName(f.student_id)}: ${feeLabel(f)}, ${rm(f.amount)}`);
     return `Assalamualaikum${nm ? ' ' + nm : ' tuan/puan'}.\n\nPeringatan mesra yuran Al Firdaus Learning Centre:\n${lines.join('\n')}\n\nJumlah: ${rm(sum(owe, (f) => f.amount))}\n\n`
       + (onlinePay() ? (payLinkOf(fam) ? `Bayar semua sekali secara online (${chanText()}), tanpa perlu log masuk:\n${payLinkOf(fam)}\n\n` : `Bayar online (${chanText()}) melalui Portal Ibu Bapa:\n${PORTAL_IBUBAPA}\n\n`) : '')
+      + (!onlinePay() && qrOn() ? `Bayar dengan QR DuitNow di Portal Ibu Bapa (menu Yuran), kemudian tekan "Saya sudah bayar":\n${PORTAL_IBUBAPA}\n\n` : '')
       + `Untuk bayaran tunai atau pertanyaan, hubungi ${CONTACT.phone}. Abaikan mesej ini jika sudah membayar. Terima kasih.`;
   }
   // Pautan bayar keluarga (tanpa log masuk), dijana oleh pangkalan data untuk pentadbir.
@@ -2812,7 +2867,7 @@
     tab(el) {
       S.tab = el.dataset.tab; render(); window.scrollTo(0, 0);
       // Status yuran berubah bila kehadiran direkod (yuran tiada kehadiran), jadi muat semula bila halaman Yuran dibuka
-      if (S.tab === 'fees' && (isAdmin() || S.profile?.role === 'penjaga') && Date.now() - (S.feesAt || 0) > 20000) { S.feesAt = Date.now(); refresh('fees').then(() => { if (S.tab === 'fees') render(); }).catch(() => {}); }
+      if (S.tab === 'fees' && (isAdmin() || S.profile?.role === 'penjaga') && Date.now() - (S.feesAt || 0) > 20000) { S.feesAt = Date.now(); refresh('fees', 'notices').then(() => { if (S.tab === 'fees') render(); }).catch(() => {}); }
     },
     goRekod() { S.tab = 'rekod'; S.rekod = 'hadir'; render(); window.scrollTo(0, 0); },
     kidAdd(el) {
@@ -3019,6 +3074,48 @@
       } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
+    qrPaid() {
+      const kids = myKids(); const c = currentChild();
+      const owe = S.d.fees.filter((f) => f.status === 'belum_bayar' && !isPendingFee(f) && Number(f.amount) > 0 && kids.some((k) => k.id === f.student_id))
+        .sort((a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id)) || a.period.localeCompare(b.period));
+      if (!owe.length) { toast('Tiada yuran tertunggak untuk dilaporkan.'); return; }
+      openSheet('Saya sudah bayar', `<form data-form="qrPaid">
+          <p class="s" style="margin:0 0 8px">Tandakan yuran yang anda sudah bayar melalui QR DuitNow:</p>
+          <div class="qr-fees">${owe.map((f) => `<label class="qr-fee"><input type="checkbox" name="fee" value="${f.id}" data-amt="${Number(f.amount)}"${!c || !owe.some((x) => x.student_id === c.id) || f.student_id === c.id ? ' checked' : ''}><span><b>${esc(stuName(f.student_id).split(' ').slice(0, 3).join(' '))}</b> · ${esc(feeLabel(f))}</span><b class="num">${rm(f.amount)}</b></label>`).join('')}</div>
+          <div class="claim-total">Jumlah dibayar <b id="qrTotal">-</b></div>
+          <div class="two"><label class="f"><span>Tarikh bayar</span><input type="date" name="paid_on" value="${today()}" max="${today()}" required></label>
+          <label class="f"><span>No. rujukan (pilihan)</span><input name="reference" maxlength="60" data-noupper placeholder="dari resit bank"></label></div>
+          <label class="f"><span>Gambar resit / tangkapan skrin (digalakkan)</span><input type="file" name="receipt" accept="image/*,application/pdf"></label>
+          <p class="hint">Pihak pusat akan menyemak bayaran dan mengesahkannya. Status yuran bertukar kepada <b>Dibayar</b> selepas disahkan.</p>
+          <button class="btn block" type="submit" style="margin-top:10px">Hantar kepada pusat</button></form>`, { type: 'qrPaid' });
+      const upd = () => { const t = [...document.querySelectorAll('.qr-fee input:checked')].reduce((a, i) => a + Number(i.dataset.amt), 0); const el = $('#qrTotal'); if (el) el.textContent = rm(t); };
+      document.querySelectorAll('.qr-fee input').forEach((i) => i.addEventListener('change', upd)); upd();
+    },
+    async noticeReceipt(el) {
+      const n = (S.d.notices || []).find((x) => x.id === el.dataset.id); if (!n?.receipt_path) return;
+      const w = window.open('', '_blank');
+      const { data, error } = await sb.storage.from('resit').createSignedUrl(n.receipt_path, 600);
+      if (error || !data?.signedUrl) { if (w) w.close(); fail(error || new Error('Resit tidak dapat dibuka.')); return; }
+      if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+    },
+    async noticeOk(el) {
+      const n = (S.d.notices || []).find((x) => x.id === el.dataset.id); if (!n) return;
+      if (!confirm(`Sahkan bayaran ${rm(n.amount)}? Pastikan wang sudah masuk ke akaun bank pusat. Yuran berkaitan akan ditanda dibayar.`)) return;
+      if (await run(() => q(sb.rpc('decide_payment_notice', { p_id: n.id, p_approve: true })), 'Bayaran disahkan. Yuran ditanda dibayar.')) { await refresh('notices', 'fees'); render(); }
+    },
+    async noticeNo(el) {
+      const n = (S.d.notices || []).find((x) => x.id === el.dataset.id); if (!n) return;
+      const note = prompt('Sebab ditolak (akan dilihat oleh ibu bapa), cth. "Wang belum diterima":', 'Wang belum diterima dalam akaun pusat');
+      if (note === null) return;
+      if (await run(() => q(sb.rpc('decide_payment_notice', { p_id: n.id, p_approve: false, p_note: note })), 'Notis bayaran ditolak')) { await refresh('notices'); render(); }
+    },
+    async qrToggle() {
+      const on = qrOn();
+      if (on && !confirm('Matikan bayaran QR DuitNow di portal ibu bapa?')) return;
+      const data = { ...(S.d.tetapan || {}), qr_pay: !on };
+      if (await run(() => q(sb.from('site_content').upsert({ key: 'tetapan', data, updated_at: new Date().toISOString() })), on ? 'QR dimatikan' : 'QR dihidupkan')) { await refresh('tetapan'); render(); }
+    },
+
     async myAttMon(el) {
       const cur = klDay().slice(0, 7) + '-01';
       const m = shiftMonth(S.myAttMonth || cur, Number(el.dataset.n));
@@ -3091,7 +3188,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -3380,6 +3477,28 @@
       const fd = new FormData(f);
       if (!val(fd, 'student_id')) { toast('Taip nama, kemudian tekan nama pelajar dalam senarai.', true); return; }
       if (await run(() => q(sb.rpc('approve_link', { p_request: val(fd, 'req'), p_student: val(fd, 'student_id') })), 'Dipautkan')) { await refresh('linkreqs', 'guardians', 'students'); closeSheet(); render(); }
+    },
+    async qrPaid(f) {
+      const fd = new FormData(f);
+      const ids = fd.getAll('fee');
+      if (!ids.length) { toast('Tandakan sekurang-kurangnya satu yuran.', true); return; }
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Menghantar…';
+      try {
+        let path = null;
+        const file = fd.get('receipt');
+        if (file && file.size) {
+          const up = await shrinkImage(file);
+          if (up.size > 5 * 1024 * 1024) throw new Error('Gambar resit terlalu besar (had 5 MB).');
+          const ext = up.type === 'application/pdf' ? 'pdf' : up.type === 'image/png' ? 'png' : up.type === 'image/webp' ? 'webp' : 'jpg';
+          path = `${S.user.id}/${Date.now()}.${ext}`;
+          const { error: ue } = await sb.storage.from('resit').upload(path, up, { contentType: up.type || 'image/jpeg', upsert: false });
+          if (ue) throw ue;
+        }
+        const { error } = await sb.rpc('submit_payment_notice', { p_fee_ids: ids, p_paid_on: val(fd, 'paid_on') || today(), p_reference: nul(val(fd, 'reference')), p_receipt_path: path });
+        if (error) throw error;
+        closeSheet(); await refresh('notices'); render();
+        toast('Terima kasih! Notis bayaran dihantar. Pihak pusat akan mengesahkannya.');
+      } catch (e) { fail(e); btn.disabled = false; btn.textContent = 'Hantar kepada pusat'; }
     },
     async feePay(f) {
       const fd = new FormData(f);
@@ -3788,7 +3907,7 @@
       S.profile = await q(sb.from('profiles').select('*').eq('id', S.user.id).single());
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
-      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs');
+      if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs', 'notices');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
       if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan', 'myatt');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
