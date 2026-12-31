@@ -1,0 +1,2 @@
+-- Notis bayaran QR: resit wajib dan mesti wujud dalam storan 'resit' (folder ibu bapa sendiri), tidak boleh diguna semula.
+-- Lihat fungsi public.submit_payment_notice yang dikemas kini di Supabase (31 Dis 2026).

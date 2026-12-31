@@ -591,6 +591,7 @@
           <button class="icon-btn" data-act="navOpen" aria-label="Buka menu">${icon('menu')}</button>
           <img src="icons/logo.svg" width="34" height="34" alt="">
           <div class="name"><strong>Al Firdaus Learning Centre</strong><span>${admin ? 'Pihak pusat' : myTitle()}</span></div>
+          ${admin ? notifBtn('icon-btn') : ''}
           <button class="icon-btn" data-act="reload" aria-label="Muat semula data">${icon('refresh')}</button>
         </header>
         <div class="stbar">
@@ -601,7 +602,8 @@
           ${admin && guru.length ? `<button class="tb-chip" data-act="tab" data-tab="guru">${icon('teacher')}<b class="num">${guruIn}/${guru.length}</b> guru</button>` : ''}
           <span class="tb-sp"></span>
           <button class="tb-icon" data-act="reload" aria-label="Muat semula data" title="Muat semula">${icon('refresh')}</button>
-          ${admin ? `<button class="tb-icon" data-act="tab" data-tab="ann" aria-label="Pengumuman" title="Pengumuman">${icon('bell')}</button>` : ''}
+          ${admin ? notifBtn('tb-icon') : ''}
+          ${admin ? `<button class="tb-icon" data-act="tab" data-tab="ann" aria-label="Pengumuman" title="Pengumuman">${icon('megaphone')}</button>` : ''}
           ${admin ? `<button class="tb-cta" data-act="newStudent">${icon('plus')}Pelajar baharu</button>`
             : `<button class="tb-cta" data-act="nav" data-tab="rekod" data-r="hafazan">${icon('plus')}Rekod bacaan</button>`}
         </div>
@@ -2427,6 +2429,77 @@
       <div class="actions"><button class="btn danger" data-act="parentDel" data-id="${id}">Padam akaun ibu bapa</button></div>`, { type: 'parent', id });
   }
 
+  /* ---------- Notifikasi pentadbir: perkara perlu tindakan + aktiviti terkini staf/ibu bapa ---------- */
+  const notifSeen = () => Number(localGet('notif_seen') || 0);
+  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? 'baru sahaja' : m < 60 ? `${m} min lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : `${Math.round(m / 1440)} hari lalu`; };
+  function notifTodo() {
+    const out = [];
+    const qr = pendingNotices();
+    if (qr.length) out.push({ ic: 'coin', n: qr.length, t: `${qr.length} bayaran QR menunggu pengesahan`, s: `Jumlah ${rm(sum(qr, (x) => x.amount))}`, act: 'data-act="notifGo" data-tab="fees"' });
+    const staff = (S.d.profiles || []).filter((p) => p.staff_request && p.role === 'penjaga');
+    if (staff.length) out.push({ ic: 'shield', n: staff.length, t: `${staff.length} permohonan staf baharu`, s: staff.slice(0, 2).map((p) => p.full_name).join(', '), act: 'data-act="notifGo" data-tab="users"' });
+    const link = (S.d.linkreqs || []).filter((r) => r.status === 'menunggu');
+    if (link.length) out.push({ ic: 'family', n: link.length, t: `${link.length} permohonan pautan anak`, s: link.slice(0, 2).map((r) => r.child_name).join(', '), act: 'data-act="notifGo" data-tab="ibubapa"' });
+    const cl = (S.d.claims || []).filter((c) => c.status === 'menunggu');
+    if (cl.length) out.push({ ic: 'clock', n: cl.length, t: `${cl.length} tuntutan guru menunggu kelulusan`, s: `Jumlah ${rm(sum(cl, (c) => c.amount))}`, act: 'data-act="notifGo" data-tab="tuntutan"' });
+    return out;
+  }
+  function notifFeed() {
+    const ev = []; const since = Date.now() - 3 * 864e5;
+    const who = (id) => byId(S.d.profiles || [], id)?.full_name || 'Pengguna';
+    const tname = (id) => { const t = byId(S.d.teachers || [], id); return t ? honor(t.full_name, t.gender) : 'Guru'; };
+    for (const n of S.d.notices || []) {
+      ev.push({ at: n.created_at, ic: 'coin', t: `${who(n.guardian_id)} menghantar bayaran QR ${rm(n.amount)}`, s: n.status === 'menunggu' ? 'Menunggu pengesahan' : n.status === 'disahkan' ? 'Sudah disahkan' : 'Ditolak', act: 'data-act="notifGo" data-tab="fees"' });
+      if (n.decided_at) ev.push({ at: n.decided_at, ic: 'check', t: `Bayaran QR ${rm(n.amount)} ${n.status === 'disahkan' ? 'disahkan' : 'ditolak'} oleh ${who(n.decided_by)}`, s: who(n.guardian_id), act: 'data-act="notifGo" data-tab="fees"' });
+    }
+    for (const a of S.d.tattToday || []) {
+      ev.push({ at: a.clock_in, ic: 'pin', t: `${tname(a.teacher_id)} hadir`, s: a.in_method === 'lokasi' ? `Butang hadir · ${fmtDist(a.in_geo_m)} dari pusat` : a.in_distance != null ? 'Imbas muka' : 'Direkod', act: 'data-act="notifGo" data-tab="guru"' });
+      if (a.clock_out) ev.push({ at: a.clock_out, ic: 'pin', t: `${tname(a.teacher_id)} pulang`, s: `Tempoh ${hm(minsOf(a))}`, act: 'data-act="notifGo" data-tab="guru"' });
+    }
+    for (const c of S.d.claims || []) if (c.created_at) ev.push({ at: c.created_at, ic: 'clock', t: `${tname(c.teacher_id)} menghantar tuntutan ${rm(c.amount)}`, s: `${fmtDate(c.work_date)} · ${c.status === 'menunggu' ? 'menunggu' : c.status}`, act: 'data-act="notifGo" data-tab="tuntutan"' });
+    for (const p of S.d.profiles || []) if (p.created_at && p.role !== 'admin') ev.push({ at: p.created_at, ic: 'user', t: `${p.full_name || p.email} mendaftar akaun`, s: p.staff_request ? 'Permohonan staf' : p.role === 'penjaga' ? 'Ibu bapa' : ROLE[p.role] || p.role, act: `data-act="notifGo" data-tab="${p.staff_request ? 'users' : 'ibubapa'}"` });
+    for (const r of S.d.linkreqs || []) if (r.created_at) ev.push({ at: r.created_at, ic: 'family', t: `Permohonan pautan: ${r.child_name}`, s: r.status === 'dipautkan' ? (r.auto ? 'Dipautkan automatik' : 'Dipautkan') : r.status === 'menunggu' ? 'Menunggu semakan' : r.status, act: 'data-act="notifGo" data-tab="ibubapa"' });
+    return ev.filter((e) => e.at && new Date(e.at).getTime() >= since).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 40);
+  }
+  const notifCount = () => sum(notifTodo(), (x) => x.n);
+  const notifNew = () => notifFeed().some((e) => new Date(e.at).getTime() > notifSeen());
+  function notifBtn(cls) {
+    const n = notifCount(); const dot = !n && notifNew();
+    return `<button class="${cls} notif-btn" data-act="notifOpen" aria-label="Notifikasi${n ? `, ${n} perlu tindakan` : ''}" title="Notifikasi">${icon('bell')}<span class="notif-badge${n ? '' : dot ? ' dot' : ' none'}">${n ? (n > 99 ? '99+' : n) : ''}</span></button>`;
+  }
+  function notifSheet() {
+    const todo = notifTodo(); const feed = notifFeed(); const seen = notifSeen();
+    openSheet('Notifikasi', `${todo.length ? `<h3 class="nf-h">Perlu tindakan</h3><div class="nf-list">${todo.map((x) => `<button class="nf-item todo" ${x.act}><span class="nf-ic">${icon(x.ic)}</span><span class="grow"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>`
+        : '<div class="nf-ok">' + icon('check') + '<span>Tiada perkara yang perlu tindakan sekarang.</span></div>'}
+      <h3 class="nf-h">Aktiviti terkini <small>3 hari lepas</small></h3>
+      <div class="nf-list">${feed.map((e) => `<button class="nf-item${new Date(e.at).getTime() > seen ? ' new' : ''}" ${e.act}><span class="nf-ic">${icon(e.ic)}</span><span class="grow"><b>${esc(e.t)}</b><small>${esc(e.s)} · ${ago(e.at)}</small></span></button>`).join('') || '<p class="hint">Tiada aktiviti.</p>'}</div>
+      <p class="hint" style="margin-top:10px">Senarai dikemas kini sendiri setiap minit semasa sistem dibuka.</p>`, { type: 'notif' });
+    localSet('notif_seen', String(Date.now()));
+    document.querySelectorAll('.notif-badge.dot').forEach((b) => b.classList.replace('dot', 'none'));
+  }
+  // Semak perkara baharu setiap minit (pentadbir sahaja). Paparkan mesej bila ada tindakan baharu.
+  let notifTimer = null;
+  function startNotifPoll() {
+    if (notifTimer || !isAdmin()) return;
+    S.notifKnown = new Set(notifTodo().map((x) => x.t));
+    notifTimer = setInterval(async () => {
+      if (document.hidden || !S.user || !isAdmin()) return;
+      const before = notifCount();
+      try { await loadKeys(['notices', 'linkreqs', 'profiles', 'tattToday', 'claims']); } catch { return; }
+      const after = notifCount();
+      document.querySelectorAll('.notif-btn').forEach((b) => { b.outerHTML = notifBtn(b.className.replace(' notif-btn', '')); });
+      if (after > before) {
+        const fresh = notifTodo().filter((x) => !(S.notifKnown || new Set()).has(x.t));
+        toast(`🔔 ${fresh[0]?.t || 'Ada perkara baharu perlu tindakan'}`);
+        try { navigator.vibrate?.(120); } catch { /* abaikan */ }
+      }
+      S.notifKnown = new Set(notifTodo().map((x) => x.t));
+      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if (!S.sheet && !typing && (S.tab === 'home' || S.tab === 'fees')) render();
+    }, 60000);
+  }
+
   /* ---------- Bayaran QR DuitNow (statik): ibu bapa hantar notis, pusat sahkan ---------- */
   const QR_IMG = '/images/qr-duitnow.png';
   const qrOn = () => S.d.tetapan?.qr_pay !== false;
@@ -3077,6 +3150,8 @@
       } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
+    notifOpen() { notifSheet(); },
+    notifGo(el) { closeSheet(); S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     qrPaid() {
       const kids = myKids(); const c = currentChild();
       const owe = S.d.fees.filter((f) => f.status === 'belum_bayar' && !isPendingFee(f) && Number(f.amount) > 0 && kids.some((k) => k.id === f.student_id))
@@ -3088,7 +3163,7 @@
           <div class="claim-total">Jumlah dibayar <b id="qrTotal">-</b></div>
           <div class="two"><label class="f"><span>Tarikh bayar</span><input type="date" name="paid_on" value="${today()}" max="${today()}" required></label>
           <label class="f"><span>No. rujukan (pilihan)</span><input name="reference" maxlength="60" data-noupper placeholder="dari resit bank"></label></div>
-          <label class="f"><span>Gambar resit / tangkapan skrin (digalakkan)</span><input type="file" name="receipt" accept="image/*,application/pdf"></label>
+          <label class="f"><span>Gambar resit / tangkapan skrin <b style="color:var(--red)">(wajib)</b></span><input type="file" name="receipt" accept="image/*,application/pdf" required></label>
           <p class="hint">Pihak pusat akan menyemak bayaran dan mengesahkannya. Status yuran bertukar kepada <b>Dibayar</b> selepas disahkan.</p>
           <button class="btn block" type="submit" style="margin-top:10px">Hantar kepada pusat</button></form>`, { type: 'qrPaid' });
       const upd = () => { const t = [...document.querySelectorAll('.qr-fee input:checked')].reduce((a, i) => a + Number(i.dataset.amt), 0); const el = $('#qrTotal'); if (el) el.textContent = rm(t); };
@@ -3485,6 +3560,8 @@
       const fd = new FormData(f);
       const ids = fd.getAll('fee');
       if (!ids.length) { toast('Tandakan sekurang-kurangnya satu yuran.', true); return; }
+      const rf = fd.get('receipt');
+      if (!rf || !rf.size) { toast('Sila muat naik gambar resit atau tangkapan skrin bayaran. Resit wajib untuk pengesahan.', true); return; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Menghantar…';
       try {
         let path = null;
@@ -3917,7 +3994,7 @@
       await loadKeys(keys);
       buildJI();
       if (role === 'penjaga') setTimeout(payReturn, 0);
-      if (role === 'admin') setTimeout(() => autoFees([monthStart()]), 1500);
+      if (role === 'admin') { setTimeout(() => autoFees([monthStart()]), 1500); setTimeout(startNotifPoll, 3000); }
       if (role === 'ustaz' || role === 'admin') setTimeout(scheduleClaimReminder, 0);
     } catch (e) {
       console.error(e);

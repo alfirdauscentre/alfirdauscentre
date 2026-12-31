@@ -1253,3 +1253,20 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .qr-fee input{width:18px;height:18px;accent-color:var(--g6,#1E8F52)}
 .qr-fee:has(input:checked){border-color:var(--g6,#1E8F52)}
 .qr-note{margin:4px 0 0;font-size:13px;color:#7A5A0E;font-weight:600}
+/* Notifikasi pentadbir */
+.notif-btn{position:relative}
+.notif-badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#D92D20;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--card,#161713)}
+.notif-badge.dot{min-width:10px;width:10px;height:10px;padding:0;top:6px;right:6px}
+.notif-badge.none{display:none}
+.nf-h{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:14px 0 8px}
+.nf-h small{text-transform:none;letter-spacing:0;font-weight:400}
+.nf-list{display:grid;gap:6px}
+.nf-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.nf-item b{display:block;font-weight:600;font-size:14px}
+.nf-item small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.nf-item.todo{border-color:#D9A21B;background:rgba(201,151,31,.1)}
+.nf-item.new{border-left:3px solid var(--g6,#1E8F52)}
+.nf-ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(127,127,127,.12)}
+.nf-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.nf-ok{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:rgba(30,143,82,.12)}
+.nf-ok svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
