@@ -1219,3 +1219,10 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 .day-counts div.ok b{color:var(--g6)}
 .day-counts div.bad b{color:var(--red)}
 .row-btns .badge{align-self:center}
+/* Yuran automatik & kutipan ikut kelas */
+.alert.warn{background:var(--gold1,#fff4d6);color:#6B4E0D;border:1px solid var(--gold,#C9971F);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45}
+.alert.warn .link{margin-left:4px}
+.cls-fee td small{display:block;color:var(--mut);font-size:12px;font-weight:400}
+.cls-fee td.due{color:var(--red);font-weight:600}
+.cls-fee tr.tot td{font-weight:700}
+body.dark .alert.warn{color:#F3D27A}

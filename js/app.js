@@ -845,7 +845,10 @@
       const feeM = S.d.fees.filter((f) => f.period === S.month);
       const paid = feeM.filter((f) => f.status === 'dibayar');
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
-      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
+      const waivedM = (S.d.feesWaived || []).filter((f) => f.period === S.month);
+      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f)) && !waivedM.some((f) => f.student_id === s.id)).length;
+      const noClassFee = S.d.students.filter((s) => s.status === 'aktif' && monthlyFeeOf(s) == null && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
+      if (S.month <= monthStart() && S.month >= AUTO_FEE_FROM && missing > noClassFee && !(S.autoFeeDone || {})[S.month]) setTimeout(() => autoFees([S.month]), 0);
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
         <div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${isMonthly(f) ? '' : 'Yuran pendaftaran, '}<b>${rm(f.amount)}</b>${f.status === 'dibayar' && f.paid_on ? ` · dibayar ${fmtDate(f.paid_on)} (${f.paid_via === 'online' ? 'online' : 'tunai'})` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
         ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
@@ -858,7 +861,9 @@
         <div class="panel"><dl class="ledger">
           <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
-        ${missing ? `<div style="margin:12px 16px 0"><button class="btn gold block" data-act="genFees">Jana yuran untuk ${missing} pelajar</button></div>` : ''}
+        <p class="hint" style="margin:8px 16px 0">Yuran bulanan dijana secara automatik mengikut yuran kelas setiap pelajar.${S.month > monthStart() ? ' Yuran bulan ini akan dijana bila bulan bermula.' : ''}</p>
+        ${noClassFee && S.month <= monthStart() ? `<div class="alert warn" style="margin:10px 16px 0">${noClassFee} pelajar aktif tiada yuran kelas, jadi yuran mereka tidak dapat dijana. Tetapkan yuran bulanan di <b>Kelas → Ubah</b>, atau masukkan pelajar ke dalam kelas. <button class="link" data-act="genFees">Jana secara manual</button></div>` : ''}
+        ${classFeeTable(feeM)}
         ${unpaid.length ? `<div style="margin:10px 16px 0"><button class="btn wa block" data-act="feeRemindAll">${WA_ICON}Peringatan yuran WhatsApp</button></div>` : ''}
         ${feeReport()}${sibBlock()}
         ${onlinePay() ? payCard(paid) : ''}
@@ -866,7 +871,7 @@
         <div id="feeLists">${feeLists(unpaid, paid, row)}</div>
         ${waivedBlock()}
         ${!onlinePay() ? `<p class="hint" style="margin:20px 16px 0;text-align:center">Bayaran tunai sahaja. <button class="btn ghost sm" data-act="onlineToggle" style="margin-left:6px">Hidupkan bayaran online</button></p>` : ''}
-        ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', 'Tambah pelajar aktif dahulu, kemudian jana yuran.') : ''}`;
+        ${!feeM.length && !missing ? empty('Tiada yuran bulan ini', S.month > monthStart() ? 'Yuran akan dijana secara automatik bila bulan ini bermula.' : 'Tambah pelajar aktif dan tetapkan yuran kelas.') : ''}`;
     },
 
     more() {
@@ -2526,16 +2531,60 @@
     const fams = families().filter((g) => g.length > 1);
     const d = sibDisc();
     return `<details class="fold" style="margin-top:12px"><summary>Diskaun adik-beradik${d ? ` (${rm(d)} sebulan)` : ' (tidak aktif)'}</summary><div class="inner">
-      <p class="hint" style="margin-top:0">Anak kedua dan seterusnya dalam satu keluarga diberi potongan ini secara automatik semasa <b>Jana yuran</b>. Anak yang paling awal didaftarkan membayar penuh. Keluarga dikenal pasti melalui no. telefon penjaga yang sama, atau akaun ibu bapa yang sama.</p>
+      <p class="hint" style="margin-top:0">Anak kedua dan seterusnya dalam satu keluarga diberi potongan ini secara automatik semasa yuran bulanan dijana. Anak yang paling awal didaftarkan membayar penuh. Keluarga dikenal pasti melalui no. telefon penjaga yang sama, atau akaun ibu bapa yang sama.</p>
       <form data-form="sibDisc" class="two" style="align-items:end"><label class="f" style="margin:0"><span>Potongan setiap anak (RM, 0 = tiada)</span><input name="sib" type="number" inputmode="decimal" min="0" step="0.01" value="${d || 0}"></label>
         <button class="btn" type="submit">Simpan</button></form>
       <p class="hint">${fams.length ? `${fams.length} keluarga dengan lebih daripada seorang anak aktif: ${fams.slice(0, 4).map((g) => esc(g.map((x) => x.full_name.split(' ')[0]).join(' & '))).join('; ')}${fams.length > 4 ? '…' : ''}` : 'Belum ada keluarga dikenal pasti. Isi <b>No. telefon penjaga</b> pada rekod pelajar.'}</p>
     </div></details>`;
   }
 
+  /* Yuran dijana automatik: setiap pelajar aktif yang ada yuran kelas dikenakan yuran bulan semasa
+     (dan bulan yang sedang dilihat, jika bukan bulan akan datang). Tiada butang "Jana yuran". */
+  const AUTO_FEE_FROM = '2026-12-01';
+  async function autoFees(months) {
+    if (!isAdmin() || S.autoFeeBusy) return;
+    const cur = monthStart();
+    const list = [...new Set(months)].filter((m) => m && m >= AUTO_FEE_FROM && m <= cur && !(S.autoFeeDone || {})[m]);
+    if (!list.length) return;
+    S.autoFeeBusy = true; let made = 0;
+    try {
+      for (const m of list) {
+        const rows = feePlan(null, m);
+        for (let i = 0; i < rows.length; i += 200) {
+          const { error } = await sb.from('fees').insert(rows.slice(i, i + 200));
+          if (error && error.code !== '23505') throw error; // 23505: sudah dijana oleh pentadbir lain
+          if (!error) made += rows.slice(i, i + 200).length;
+        }
+        S.autoFeeDone = { ...(S.autoFeeDone || {}), [m]: true };
+      }
+      if (made) { await refresh('fees'); if (S.tab === 'fees') render(); toast(`${made} yuran bulanan dijana secara automatik`); }
+    } catch (e) { console.error(e); } finally { S.autoFeeBusy = false; }
+  }
+  // Kutipan mengikut kelas (kelas utama pelajar) untuk bulan yang dilihat
+  function classFeeTable(feeM) {
+    if (!feeM.length) return '';
+    const groups = new Map();
+    for (const f of feeM.filter(isMonthly)) {
+      const h = feeClassOf(f.student_id); const k = h?.id || 'none';
+      if (!groups.has(k)) groups.set(k, { h, l: [] });
+      groups.get(k).l.push(f);
+    }
+    const order = Object.keys(CAT);
+    const rows = [...groups.values()].sort((a, b) => (order.indexOf(a.h?.category) - order.indexOf(b.h?.category)) || String(a.h?.name || 'zz').localeCompare(String(b.h?.name || 'zz'), 'ms'));
+    const tr = (name, l, bold) => {
+      const g = sum(l, (f) => f.amount), p = sum(l.filter((f) => f.status === 'dibayar'), (f) => f.amount);
+      const nb = l.filter((f) => f.status !== 'dibayar').length;
+      return `<tr${bold ? ' class="tot"' : ''}><td>${name}<small>${l.length} pelajar${nb ? ` · ${nb} belum` : ''}</small></td><td class="num">${rm(p)}</td><td class="num${g - p > 0 ? ' due' : ''}">${rm(g - p)}</td><td class="num">${g ? Math.round((100 * p) / g) : 0}%</td></tr>`;
+    };
+    const all = feeM.filter(isMonthly);
+    return `<h2 class="sec-title">Kutipan mengikut kelas</h2>
+      <div class="panel"><div class="tbl-wrap"><table class="rep-tbl cls-fee"><thead><tr><th>Kelas</th><th class="num">Dikutip</th><th class="num">Baki</th><th class="num">%</th></tr></thead>
+      <tbody>${rows.map((g) => tr(esc(g.h?.name || 'Tiada kelas'), g.l)).join('')}</tbody><tfoot>${tr('<b>Jumlah</b>', all, true)}</tfoot></table></div></div>`;
+  }
+
   // Rancangan jana yuran bulanan (termasuk diskaun adik-beradik).
-  function feePlan(amtFallback) {
-    const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === S.month && isMonthly(x)).map((x) => x.student_id));
+  function feePlan(amtFallback, month = S.month) {
+    const have = new Set([...S.d.fees, ...(S.d.feesWaived || [])].filter((x) => x.period === month && isMonthly(x)).map((x) => x.student_id));
     const d = sibDisc();
     const rank = new Map();
     families().forEach((g) => g.filter((x) => monthlyFeeOf(x) != null).forEach((x, i) => rank.set(x.id, i)));
@@ -2543,8 +2592,8 @@
       const base = monthlyFeeOf(x) != null ? Number(monthlyFeeOf(x)) : amtFallback;
       if (base == null) return null;
       const disc = d > 0 && (rank.get(x.id) || 0) > 0 ? Math.min(d, base) : 0;
-      return disc ? { student_id: x.id, period: S.month, amount: Math.round((base - disc) * 100) / 100, discount: disc, note: 'Diskaun adik-beradik' }
-        : { student_id: x.id, period: S.month, amount: base, discount: 0, note: null };
+      return disc ? { student_id: x.id, period: month, amount: Math.round((base - disc) * 100) / 100, discount: disc, note: 'Diskaun adik-beradik' }
+        : { student_id: x.id, period: month, amount: base, discount: 0, note: null };
     }).filter(Boolean);
   }
 
@@ -3724,6 +3773,7 @@
       await loadKeys(keys);
       buildJI();
       if (role === 'penjaga') setTimeout(payReturn, 0);
+      if (role === 'admin') setTimeout(() => autoFees([monthStart()]), 1500);
       if (role === 'ustaz' || role === 'admin') setTimeout(scheduleClaimReminder, 0);
     } catch (e) {
       console.error(e);
