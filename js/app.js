@@ -111,7 +111,7 @@
     tab: 'home', rekod: 'hadir', childId: null,
     month: monthStart(), attDate: today(), attHalaqah: null, search: '',
     sheet: null, stuHaf: {}, kiosk: false, guruDate: null,
-    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
+    d: { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], feeskips: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] }
   };
   let JI = {};
   const isAdmin = () => S.profile?.role === 'admin';
@@ -170,6 +170,7 @@
     },
     tetapan: async () => { const r = await q(sb.from('site_content').select('data').eq('key', 'tetapan').maybeSingle()); S.d.tetapan = r?.data || {}; },
     site: async () => { const r = await q(sb.from('site_content').select('data,updated_at').eq('key', 'program').maybeSingle()); S.d.site = r?.data || null; S.siteAt = r?.updated_at || null; },
+    feeskips: async () => { S.d.feeskips = await q(sb.from('fee_skips').select('student_id,period')); },
     notices: async () => { S.d.notices = await q(sb.from('payment_notices').select('*').order('created_at', { ascending: false }).limit(300)); },
     myatt: async () => {
       const m = S.myAttMonth || (S.myAttMonth = klDay().slice(0, 7) + '-01');
@@ -850,8 +851,8 @@
       const paid = feeM.filter((f) => f.status === 'dibayar');
       const unpaid = feeM.filter((f) => f.status !== 'dibayar');
       const waivedM = (S.d.feesWaived || []).filter((f) => f.period === S.month);
-      const missing = S.d.students.filter((s) => s.status === 'aktif' && !feeM.some((f) => f.student_id === s.id && isMonthly(f)) && !waivedM.some((f) => f.student_id === s.id)).length;
-      const noClassFee = S.d.students.filter((s) => s.status === 'aktif' && monthlyFeeOf(s) == null && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
+      const missing = feePlan(0).length;
+      const noClassFee = missing - feePlan(null).length;
       if (S.month <= monthStart() && S.month >= AUTO_FEE_FROM && missing > noClassFee && !(S.autoFeeDone || {})[S.month]) setTimeout(() => autoFees([S.month]), 0);
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
         <div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${isMonthly(f) ? '' : 'Yuran pendaftaran, '}<b>${rm(f.amount)}</b>${f.status === 'dibayar' && f.paid_on ? ` · dibayar ${fmtDate(f.paid_on)} (${esc(viaTxt(f).toLowerCase())})` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
@@ -1210,7 +1211,7 @@
     return `<form data-form="student"><input type="hidden" name="id" value="${s?.id || ''}">
       <label class="f"><span>Nama penuh</span><input name="full_name" required value="${esc(s?.full_name)}" autocomplete="off"></label>
       <div class="two"><label class="f"><span>Tarikh lahir</span><input type="date" name="date_of_birth" value="${s?.date_of_birth || ''}" max="${today()}"></label>
-      <label class="f"><span>Tarikh daftar</span><input type="date" name="enrolled_at" value="${s?.enrolled_at || today()}"></label></div>
+      <label class="f"><span>Tarikh mula kelas</span><input type="date" name="enrolled_at" value="${s?.enrolled_at || today()}"><small class="hint">Yuran bulanan bermula pada bulan ini. Untuk pelajar yang masuk bulan depan, pilih tarikh bulan depan.</small></label></div>
       <div class="f"><span>Kelas (boleh pilih lebih daripada satu)</span>
         ${Object.keys(CAT).map((cat) => { const hs = S.d.halaqah.filter((h) => (h.category || 'tahfiz') === cat); if (!hs.length) return '';
           const mine = s ? classIds(s) : [];
@@ -2647,7 +2648,9 @@
     const d = sibDisc();
     const rank = new Map();
     families().forEach((g) => g.filter((x) => monthlyFeeOf(x) != null).forEach((x, i) => rank.set(x.id, i)));
-    return S.d.students.filter((x) => x.status === 'aktif' && !have.has(x.id)).map((x) => {
+    const skip = new Set((S.d.feeskips || []).filter((k) => k.period === month).map((k) => k.student_id));
+    const started = (x) => !x.enrolled_at || String(x.enrolled_at).slice(0, 7) + '-01' <= month;
+    return S.d.students.filter((x) => x.status === 'aktif' && !have.has(x.id) && !skip.has(x.id) && started(x)).map((x) => {
       const base = monthlyFeeOf(x) != null ? Number(monthlyFeeOf(x)) : amtFallback;
       if (base == null) return null;
       const disc = d > 0 && (rank.get(x.id) || 0) > 0 ? Math.min(d, base) : 0;
@@ -3188,7 +3191,7 @@
       stopKiosk(); S.kiosk = false; stopSScan(); S.sscan = false;
       S.stuHaf = {};
       await sb.auth.signOut();
-      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
+      S.user = null; S.profile = null; S.d = { students: [], sc: [], halaqah: [], guardians: [], profiles: [], juz: [], attendance: [], hafazan: [], fees: [], feesWaived: [], myatt: [], notices: [], feeskips: [], ann: [], teachers: [], tfaces: [], tatt: [], tattToday: [], claims: [], site: null, sfaces: [], tetapan: {}, tclasses: [] };
       S.tab = 'home'; closeSheet(); render();
     },
     async install() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); },
@@ -3408,7 +3411,7 @@
     async feeDel(el) {
       const f = byId(S.d.fees, el.dataset.id);
       if (!confirm(`Padam ${f ? feeLabel(f) : 'yuran'} untuk ${f ? stuName(f.student_id) : 'pelajar ini'}? Tindakan ini tidak boleh dibatalkan.`)) return;
-      if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran dipadam')) { await refresh('fees'); closeSheet(); render(); }
+      if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran dipadam. Sistem tidak akan menjananya semula.')) { await refresh('fees', 'feeskips'); closeSheet(); render(); }
     },
     feePay(el) {
       const f = byId([...S.d.fees, ...(S.d.feesWaived || [])], el.dataset.id); if (!f) return;
@@ -3908,7 +3911,7 @@
       const role = S.profile.role;
       const keys = role === 'kiosk' ? [] : ['students', 'sc', 'halaqah', 'attendance', 'hafazan', 'ann'];
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs', 'notices');
-      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site');
+      if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site', 'feeskips');
       if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan', 'myatt');
       if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
