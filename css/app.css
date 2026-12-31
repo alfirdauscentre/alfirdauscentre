@@ -1226,3 +1226,14 @@ input:not([type])::placeholder, input[type=text]::placeholder, input[type=search
 .cls-fee td.due{color:var(--red);font-weight:600}
 .cls-fee tr.tot td{font-weight:700}
 body.dark .alert.warn{color:#F3D27A}
+/* Pilihan cara bayar */
+.via-pick{border:0;margin:0;padding:0;display:grid;gap:8px}
+.via-pick legend{font-size:13px;color:var(--mut);margin-bottom:6px;padding:0}
+.via-pick label{display:block;cursor:pointer}
+.via-pick input{position:absolute;opacity:0;pointer-events:none}
+.via-pick span{display:flex;align-items:center;gap:10px;padding:14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600}
+.via-pick span svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.via-pick input:checked+span{border-color:var(--g6,#1E8F52);background:rgba(30,143,82,.12)}
+.via-pick input:focus-visible+span{outline:2px solid var(--g6,#1E8F52);outline-offset:2px}
+form[data-form=feePay] label.f.via-ref{display:none}
+form[data-form=feePay]:has(input[value=pindahan]:checked) label.f.via-ref{display:block}

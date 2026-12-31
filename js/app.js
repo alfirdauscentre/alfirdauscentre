@@ -93,6 +93,7 @@
     family: '<circle cx="8" cy="7" r="2.8"/><circle cx="16.5" cy="9" r="2.2"/><path d="M3 20c0-3.4 2.2-6 5-6s5 2.6 5 6"/><path d="M13.5 20c.2-2.8 1.4-4.6 3-4.6s3 1.8 3.2 4.6"/>',
     bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+    card: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
     pin: '<path d="M12 21s-6.5-6.1-6.5-11.2A6.5 6.5 0 0 1 12 3.3a6.5 6.5 0 0 1 6.5 6.5C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/>',
     user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
@@ -850,8 +851,8 @@
       const noClassFee = S.d.students.filter((s) => s.status === 'aktif' && monthlyFeeOf(s) == null && !feeM.some((f) => f.student_id === s.id && isMonthly(f))).length;
       if (S.month <= monthStart() && S.month >= AUTO_FEE_FROM && missing > noClassFee && !(S.autoFeeDone || {})[S.month]) setTimeout(() => autoFees([S.month]), 0);
       const row = (f) => `<div class="row"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div>
-        <div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${isMonthly(f) ? '' : 'Yuran pendaftaran, '}<b>${rm(f.amount)}</b>${f.status === 'dibayar' && f.paid_on ? ` · dibayar ${fmtDate(f.paid_on)} (${f.paid_via === 'online' ? 'online' : 'tunai'})` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
-        ${f.paid_via === 'online' && f.reference ? `<div class="s">${esc(f.reference)}</div>` : ''}
+        <div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${isMonthly(f) ? '' : 'Yuran pendaftaran, '}<b>${rm(f.amount)}</b>${f.status === 'dibayar' && f.paid_on ? ` · dibayar ${fmtDate(f.paid_on)} (${esc(viaTxt(f).toLowerCase())})` : ''}${f.paid_via === 'online' ? ' <span class="badge ok">Online</span>' : ''}</div>
+        ${f.paid_via && f.paid_via !== 'tunai' && f.reference ? `<div class="s">Rujukan: ${esc(f.reference)}</div>` : ''}
         ${feeExtra(f) ? `<div class="s">${esc(feeExtra(f))}</div>` : ''}</div>
         <div class="row-btns">${f.status === 'dibayar'
           ? `<button class="btn ghost sm" data-act="feeEdit" data-id="${f.id}" aria-label="Ubah yuran ${esc(stuName(f.student_id))}">Ubah</button><button class="btn ghost sm" data-act="feeReceipt" data-id="${f.id}">Resit</button><button class="btn ghost sm" data-act="feeUnpay" data-id="${f.id}" aria-label="Batalkan bayaran ${esc(stuName(f.student_id))}">Dibayar</button>`
@@ -2460,13 +2461,15 @@
         <div><dt>Kelas</dt><dd>${esc(classesOf(st || {}).map((h) => h.name).join(', ') || '-')}</dd></div>
         <div><dt>Perkara</dt><dd>${esc(feeLabel(f))}</dd></div>
         ${Number(f.discount) > 0 ? `<div><dt>Jumlah asal</dt><dd>${rm(base)}</dd></div><div><dt>Diskaun</dt><dd>- ${rm(f.discount)}${f.note ? ` (${esc(f.note)})` : ''}</dd></div>` : ''}
-        <div><dt>Kaedah</dt><dd>${f.paid_via === 'online' ? 'Online (Bayarcash)' : Number(f.amount) > 0 ? 'Tunai / pindahan' : 'Dikecualikan'}${f.paid_via === 'online' && f.reference ? `<br><small>${esc(f.reference)}</small>` : ''}</dd></div>
+        <div><dt>Kaedah</dt><dd>${esc(viaTxt(f))}${f.paid_via !== 'tunai' && f.reference ? `<br><small>${esc(f.reference)}</small>` : ''}</dd></div>
       </dl>
       <div class="rc-total"><span>Jumlah dibayar</span><b>${rm(f.amount)}</b></div>
       <p class="rc-foot">Terima kasih. Resit ini dijana oleh sistem dan sah tanpa tandatangan.</p></div>`;
   }
+  const PAY_VIA = { tunai: 'Tunai', pindahan: 'Pindahan bank / QR', online: 'Online (Bayarcash)' };
+  const viaTxt = (f) => (Number(f.amount) > 0 || f.paid_via ? PAY_VIA[f.paid_via] || 'Tunai' : 'Dikecualikan');
   function receiptText(f) {
-    return `Assalamualaikum. Resit bayaran Al Firdaus Learning Centre\n\nNo. resit: ${receiptNo(f)}\nPelajar: ${stuName(f.student_id)}\nPerkara: ${feeLabel(f)}\nJumlah dibayar: ${rm(f.amount)}\nTarikh: ${f.paid_on ? fmtDate(f.paid_on, { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}\nKaedah: ${f.paid_via === 'online' ? 'Online (Bayarcash)' : 'Tunai / pindahan'}\n\nTerima kasih.`;
+    return `Assalamualaikum. Resit bayaran Al Firdaus Learning Centre\n\nNo. resit: ${receiptNo(f)}\nPelajar: ${stuName(f.student_id)}\nPerkara: ${feeLabel(f)}\nJumlah dibayar: ${rm(f.amount)}\nTarikh: ${f.paid_on ? fmtDate(f.paid_on, { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}\nKaedah: ${viaTxt(f)}\n\nTerima kasih.`;
   }
   // Hantar peringatan kepada semua keluarga, satu persatu (wa.me tidak membenarkan hantar pukal automatik).
   function remindStep() {
@@ -2518,7 +2521,8 @@
       ${feeM.length ? `<div class="tbl-wrap"><table class="rep-tbl"><thead><tr><th>Program</th><th class="num">Dijana</th><th class="num">Dikutip</th><th class="num">Tertunggak</th><th class="num">%</th></tr></thead>
         <tbody>${progs.map((k) => tr(label[k] || k, feeM.filter((f) => progOf(f) === k))).join('')}</tbody><tfoot>${tr('<b>Jumlah</b>', feeM)}</tfoot></table></div>
       <h3 class="rep-h">Kaedah bayaran</h3>
-      <div class="rep-pills"><span>Tunai / pindahan <b>${rm(sumOf(paid.filter((f) => f.paid_via !== 'online')))}</b> · ${paid.filter((f) => f.paid_via !== 'online').length} bayaran</span>
+      <div class="rep-pills"><span>Tunai <b>${rm(sumOf(paid.filter((f) => !f.paid_via || f.paid_via === 'tunai')))}</b> · ${paid.filter((f) => !f.paid_via || f.paid_via === 'tunai').length} bayaran</span>
+        ${paid.some((f) => f.paid_via === 'pindahan') ? `<span>Pindahan / QR <b>${rm(sumOf(paid.filter((f) => f.paid_via === 'pindahan')))}</b> · ${paid.filter((f) => f.paid_via === 'pindahan').length} bayaran</span>` : ''}
         ${onlinePay() || paid.some((f) => f.paid_via === 'online') ? `<span>Online <b>${rm(sumOf(paid.filter((f) => f.paid_via === 'online')))}</b> · ${paid.filter((f) => f.paid_via === 'online').length} bayaran</span>` : ''}
         ${feeM.some((f) => Number(f.discount) > 0) ? `<span>Diskaun diberi <b>${rm(sum(feeM, (f) => Number(f.discount || 0)))}</b></span>` : ''}</div>` : '<p class="hint">Tiada yuran untuk bulan ini.</p>'}
       <h3 class="rep-h">6 bulan terakhir</h3>
@@ -3278,7 +3282,7 @@
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [['Nama pelajar', 'Kelas', 'Perkara', 'Jumlah (RM)', 'Diskaun (RM)', 'Status', 'Tarikh bayar', 'Kaedah', 'No. resit', 'Penjaga', 'Telefon penjaga'].map(q).join(',')]
         .concat(list.map((f) => { const st = byId(S.d.students, f.student_id) || {}; return [st.full_name, classNames(st), feeLabel(f), Number(f.amount).toFixed(2), Number(f.discount || 0).toFixed(2),
-          f.status === 'dibayar' ? 'Dibayar' : 'Belum dibayar', f.paid_on || '', f.status === 'dibayar' ? (f.paid_via === 'online' ? 'Online' : 'Tunai') : '', f.status === 'dibayar' ? receiptNo(f) : '', parentName(st), st.parent_phone || ''].map(q).join(','); }));
+          f.status === 'dibayar' ? 'Dibayar' : 'Belum dibayar', f.paid_on || '', f.status === 'dibayar' ? viaTxt(f) : '', f.status === 'dibayar' ? receiptNo(f) : '', parentName(st), st.parent_phone || ''].map(q).join(','); }));
       const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = `Yuran ${fmtMonth(S.month)} - ${S.feeTab === 'sudah' ? 'sudah bayar' : 'belum bayar'}.csv`;
@@ -3300,6 +3304,7 @@
           <label class="f"><span>Catatan (pilihan)</span><input name="note" maxlength="120" value="${esc(f.note || '')}" placeholder="cth. Diskaun adik-beradik"></label>
           <div class="two"><label class="f"><span>Status</span><select name="status"><option value="belum_bayar"${paid ? '' : ' selected'}>Belum dibayar</option><option value="dibayar"${paid ? ' selected' : ''}>Dibayar</option></select></label>
           <label class="f"><span>Tarikh bayar</span><input type="date" name="paid_on" value="${esc(f.paid_on || '')}" max="${today()}"></label></div>
+          <label class="f"><span>Cara bayar (jika dibayar)</span><select name="paid_via">${Object.entries(PAY_VIA).filter(([k]) => k !== 'online' || f.paid_via === 'online').map(([k, v]) => `<option value="${k}"${(f.paid_via || 'tunai') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
           <button class="btn block" type="submit" style="margin-top:12px">Simpan perubahan</button></form>
         <button class="btn danger block" data-act="feeDel" data-id="${f.id}" style="margin-top:10px">Padam yuran ini</button>`, { type: 'feeEdit', id: f.id });
     },
@@ -3308,8 +3313,18 @@
       if (!confirm(`Padam ${f ? feeLabel(f) : 'yuran'} untuk ${f ? stuName(f.student_id) : 'pelajar ini'}? Tindakan ini tidak boleh dibatalkan.`)) return;
       if (await run(() => q(sb.from('fees').delete().eq('id', el.dataset.id)), 'Yuran dipadam')) { await refresh('fees'); closeSheet(); render(); }
     },
-    async feePay(el) {
-      if (await run(() => q(sb.from('fees').update({ status: 'dibayar', paid_on: today(), paid_via: 'tunai' }).eq('id', el.dataset.id)), 'Ditandakan dibayar')) { await refresh('fees'); render(); }
+    feePay(el) {
+      const f = byId([...S.d.fees, ...(S.d.feesWaived || [])], el.dataset.id); if (!f) return;
+      const last = localGet('pay_via') === 'pindahan' ? 'pindahan' : 'tunai';
+      openSheet('Tanda dibayar', `<p class="s" style="margin:0 0 4px"><b>${esc(stuName(f.student_id))}</b></p>
+        <p class="s" style="margin:0 0 12px">${esc(feeLabel(f))} · <b>${rm(f.amount)}</b></p>
+        <form data-form="feePay"><input type="hidden" name="id" value="${f.id}">
+          <fieldset class="via-pick"><legend>Cara bayar</legend>
+            <label><input type="radio" name="via" value="tunai"${last === 'tunai' ? ' checked' : ''}><span>${icon('coin')}Tunai (cash)</span></label>
+            <label><input type="radio" name="via" value="pindahan"${last === 'pindahan' ? ' checked' : ''}><span>${icon('card')}Pindahan bank / DuitNow QR</span></label></fieldset>
+          <div class="two"><label class="f"><span>Tarikh bayar</span><input type="date" name="paid_on" value="${today()}" max="${today()}" required></label>
+          <label class="f via-ref"><span>No. rujukan (pilihan)</span><input name="reference" maxlength="60" placeholder="cth. resit bank" data-noupper></label></div>
+          <button class="btn block" type="submit" style="margin-top:12px">Sahkan bayaran ${rm(f.amount)}</button></form>`, { type: 'feePay', id: f.id });
     },
     async feeUnpay(el) {
       if (!confirm('Batalkan status dibayar untuk yuran ini?')) return;
@@ -3366,6 +3381,13 @@
       if (!val(fd, 'student_id')) { toast('Taip nama, kemudian tekan nama pelajar dalam senarai.', true); return; }
       if (await run(() => q(sb.rpc('approve_link', { p_request: val(fd, 'req'), p_student: val(fd, 'student_id') })), 'Dipautkan')) { await refresh('linkreqs', 'guardians', 'students'); closeSheet(); render(); }
     },
+    async feePay(f) {
+      const fd = new FormData(f);
+      const via = val(fd, 'via') === 'pindahan' ? 'pindahan' : 'tunai';
+      const row = { status: 'dibayar', paid_on: val(fd, 'paid_on') || today(), paid_via: via, reference: via === 'pindahan' ? nul(val(fd, 'reference')) : null };
+      localSet('pay_via', via);
+      if (await run(() => q(sb.from('fees').update(row).eq('id', val(fd, 'id'))), via === 'tunai' ? 'Dibayar secara tunai' : 'Dibayar melalui pindahan / QR')) { await refresh('fees'); closeSheet(); render(); }
+    },
     async feeEdit(f) {
       const fd = new FormData(f);
       const base = Number(val(fd, 'base')), disc = Number(val(fd, 'discount') || 0);
@@ -3374,7 +3396,7 @@
       const status = val(fd, 'status');
       const old = byId(S.d.fees, val(fd, 'id'));
       const row = { fee_type: val(fd, 'fee_type'), period: `${val(fd, 'period')}-01`, amount: Math.round((base - disc) * 100) / 100, discount: disc, note: nul(val(fd, 'note')), status };
-      if (status === 'dibayar') { row.paid_on = val(fd, 'paid_on') || old?.paid_on || today(); row.paid_via = old?.paid_via || 'tunai'; }
+      if (status === 'dibayar') { row.paid_on = val(fd, 'paid_on') || old?.paid_on || today(); row.paid_via = ['tunai', 'pindahan', 'online'].includes(val(fd, 'paid_via')) ? val(fd, 'paid_via') : (old?.paid_via || 'tunai'); }
       else { row.paid_on = null; row.paid_via = null; }
       if (await run(() => q(sb.from('fees').update(row).eq('id', val(fd, 'id'))), 'Yuran dikemas kini')) { await refresh('fees'); closeSheet(); render(); }
     },
