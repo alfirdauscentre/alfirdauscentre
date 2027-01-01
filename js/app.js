@@ -618,7 +618,6 @@
         </header>
         <div class="stbar">
           <label class="tb-search">${icon('search')}<input id="gsearch" type="search" placeholder="Cari nama pelajar, tekan Enter" value="${esc(S.search)}" autocomplete="off" aria-label="Cari pelajar"></label>
-          <button class="tb-chip tb-scan" data-act="faceSearch">${icon('user')}Imbas muka</button>
           <span class="tb-chip">${icon('check')}<b class="num">${todayAtt.length ? hadir : '-'}</b>/${aktif.length} hadir</span>
           ${admin ? `<button class="tb-chip" data-act="tab" data-tab="fees">${icon('coin')}<b class="num">${unpaid}</b> belum bayar</button>` : ''}
           ${admin && guru.length ? `<button class="tb-chip" data-act="tab" data-tab="guru">${icon('teacher')}<b class="num">${guruIn}/${guru.length}</b> guru</button>` : ''}
@@ -855,7 +854,7 @@
 
     students() {
       return `<div class="page-head"><h1>Pelajar</h1><p class="sub">${S.d.students.length} pelajar didaftarkan</p></div>
-        <div class="search search-scan"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"><button class="btn gold" data-act="faceSearch" title="Imbas muka pelajar">${icon('user')}Imbas muka</button></div>
+        <div class="search"><input type="search" id="search" placeholder="Cari nama pelajar" value="${esc(S.search)}" aria-label="Cari pelajar" autocomplete="off"></div>
         ${isAdmin() ? `<div style="margin:12px 16px 0"><button class="btn block" data-act="newStudent">${icon('plus')}Tambah pelajar</button></div>` : ''}
         ${studentFilter()}
         <div class="panel" id="studentList">${studentList()}</div>`;
@@ -1154,18 +1153,12 @@
       ${progPicker(date)}
       ${curH ? `<div class="pc-head"><b>${esc(curH.name)}</b><small>${esc([curH.schedule, `${list.length} pelajar`].filter(Boolean).join(' · '))}</small></div>` : ''}
       ${(() => {
-        const nf = list.filter((x) => hasFace(x.id)).length;
         const pend = pendingReads(date, S.attHalaqah).length;
-        return `${pend ? `<button class="pend-card" data-act="pendList"><b>${pend} pelajar hadir belum direkod bacaan</b><small>Pastikan semua direkod sebelum pelajar pulang. Tekan untuk lihat.</small></button>` : ''}<div class="scan-card"><div class="grow"><b>${icon('user')}Imbas muka: hadir + rekod bacaan</b>
-          <small>${nf} daripada ${list.length} pelajar${S.attHalaqah ? ' kelas ini' : ''} sudah didaftar muka</small>
-          <div class="dt-bar"><i style="width:${list.length ? Math.round((100 * nf) / list.length) : 0}%"></i></div></div>
-          <div class="scan-btns"><button class="btn gold" data-act="sscanOpen"${nf ? '' : ' disabled'}>Mula imbas</button>
-          ${nf < list.length ? `<button class="btn ghost sm" data-act="enrollClass">Daftar muka (${list.length - nf})</button>` : ''}</div></div>`;
+        return pend ? `<button class="pend-card" data-act="pendList"><b>${pend} pelajar hadir belum direkod bacaan</b><small>Pastikan semua direkod sebelum pelajar pulang. Tekan untuk lihat.</small></button>` : '';
       })()}
       <div style="margin:12px 16px 0;display:flex;align-items:center;gap:12px"><div class="grow s">${done} daripada ${list.length} direkod</div>
         ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
-      ${list.length ? `<div class="search search-scan" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off">
-        ${list.some((x) => hasFace(x.id)) ? '<button class="btn gold" data-act="sscanOpen" title="Imbas muka pelajar">' + icon('user') + 'Imbas</button>' : ''}</div>` : ''}
+      ${list.length ? `<div class="search" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off"></div>` : ''}
       <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan. Tersalah tanda? Tekan butang yang sama sekali lagi, atau tekan <b>Batal</b> pada mesej di bawah.</p>
       <div class="panel att-list" id="attList">${list.length ? list.map((s, i) => `<div class="att" data-st="${rec.get(s.id) || ''}" data-sid="${s.id}" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><span class="att-no">${i + 1}</span><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
         <div class="att-btns" role="group" aria-label="Kehadiran ${esc(s.full_name)}">${HADIR_BTN.map((k) =>
@@ -1275,10 +1268,6 @@
         <p class="hint" style="grid-column:1/-1;margin:4px 0 0">Biasanya tidak perlu: ibu bapa yang mendaftar dan menulis nama anak ini akan dipautkan secara automatik.</p></form>`
         : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}` : ''}
       ${admin ? regFeeHtml(s) : ''}
-      ${isStaff() ? `<h3>Imbasan muka</h3><div class="panel"><div class="row"><div class="grow"><div class="t">${hasFace(id) ? 'Muka didaftar' : 'Belum didaftar'}</div>
-        <div class="s">${hasFace(id) ? 'Kehadiran boleh ditanda dengan imbasan muka.' : 'Daftar dengan kebenaran ibu bapa untuk kehadiran automatik.'}</div></div>
-        <button class="btn ${hasFace(id) ? 'ghost' : ''} sm" data-act="enrollStu" data-id="${id}">${hasFace(id) ? 'Daftar semula' : 'Daftar muka'}</button>
-        ${hasFace(id) ? `<button class="btn danger sm" data-act="delSFaces" data-id="${id}">Padam</button>` : ''}</div></div>` : ''}
       <h3>Bacaan terkini</h3><div class="panel">${recs.map((h) => hafRow(h, false)).join('') || '<p class="hint" style="padding:12px 0">Belum ada rekod.</p>'}</div>
       ${admin ? `<div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>` : ''}`;
   }
@@ -4037,7 +4026,6 @@
       if (role === 'admin' || role === 'penjaga') keys.push('fees', 'guardians', 'tetapan', 'linkreqs', 'notices');
       if (role === 'admin') keys.push('profiles', 'teachers', 'tfaces', 'tatt', 'tattToday', 'claims', 'site', 'feeskips');
       if (role === 'ustaz') keys.push('teachers', 'claims', 'tattToday', 'tfaces', 'tetapan', 'myatt');
-      if (role === 'admin' || role === 'ustaz') keys.push('sfaces');
       await loadKeys(keys);
       buildJI();
       if (role === 'penjaga') setTimeout(payReturn, 0);
