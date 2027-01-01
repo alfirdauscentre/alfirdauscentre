@@ -69,6 +69,10 @@
   ];
   const WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path d="M8.8 8.3c.2-.5.5-.5.8-.5h.5c.2 0 .4 0 .6.5l.7 1.7c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.3 0 .5.7 1.2 1.6 2 2.8 2.6.2.1.3.1.5-.1l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.6-.5.4-1.2.6-2 .4-1.1-.3-2.4-.9-3.6-2s-1.9-2.3-2.3-3.3c-.3-.9-.2-1.7.1-2.1z" fill="currentColor" stroke="none"/></svg>';
   const CAT_SHORT = { mengaji: 'Iqra & Quran', tahfiz: 'Tahfiz', individu: 'Individu' };
+  // Program yang diajar oleh guru yang log masuk (pentadbir: semua). Kosong = semua program.
+  const myProgs = () => { if (isAdmin()) return Object.keys(CAT); const p = (myTeacher()?.programs || []).filter((k) => CAT[k]); return p.length ? p : Object.keys(CAT); };
+  const progOk = (h) => !h || myProgs().includes(h.category || 'mengaji');
+  const myClasses = () => S.d.halaqah.filter(progOk);
   // Program yang direkod mengikut muka surat Iqra / Al-Quran (bukan surah dan ayat hafazan)
   const PAGE_CATS = ['mengaji', 'individu'];
   const HADIR = { hadir: 'Hadir', lewat: 'Lewat', sakit: 'Sakit', tidak_hadir: 'Tidak' };
@@ -356,13 +360,31 @@
     if (h.kind === 'tilawah') return `Al-Quran, ${pages(h.page_from, h.page_to)}${h.surah ? ` (${esc(h.surah)})` : ''}`;
     return `${esc(h.surah)} ${h.ayat_from}-${h.ayat_to}${h.page_from ? `, ${pages(h.page_from, h.page_to)}` : ''}`;
   }
+  function hafEditSheet(h) {
+    const num = (name, label, min, max, v) => `<label class="f"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${v ?? ''}"></label>`;
+    const tahfiz = (h.category || 'tahfiz') === 'tahfiz';
+    const canDel = isAdmin() || h.recorded_on >= addDays(-7);
+    openSheet('Ubah rekod bacaan', `<p class="s" style="margin:0 0 10px"><b>${esc(stuName(h.student_id))}</b> · ${esc(CAT_SHORT[h.category || 'tahfiz'] || '')}</p>
+      <form data-form="hafEdit"><input type="hidden" name="id" value="${h.id}"><input type="hidden" name="category" value="${esc(h.category || 'tahfiz')}">
+        <label class="f"><span>Tarikh</span><input type="date" name="recorded_on" value="${h.recorded_on}" max="${today()}" required></label>
+        ${tahfiz ? `<label class="f"><span>Jenis</span><select name="kind">${Object.entries(KIND_LONG).map(([k, v]) => `<option value="${k}"${h.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+          <label class="f"><span>Surah</span><input name="surah" class="surah-in" required autocomplete="off" value="${esc(h.surah || '')}"></label>
+          <div class="two">${num('ayat_from', 'Ayat dari', 1, 286, h.ayat_from)}${num('ayat_to', 'Ayat hingga', 1, 286, h.ayat_to)}</div>`
+        : `<label class="f"><span>Bacaan</span><select name="kind">${Object.entries(KIND_MENGAJI).map(([k, v]) => `<option value="${k}"${h.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+          ${h.kind === 'iqra' ? `<label class="f"><span>Buku Iqra</span><select name="iqra_book">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${Number(h.iqra_book) === n ? ' selected' : ''}>Iqra ${n}</option>`).join('')}</select></label>` : `<label class="f"><span>Surah (pilihan)</span><input name="surah" class="surah-in" autocomplete="off" value="${esc(h.surah || '')}"></label>`}`}
+        <div class="two">${num('page_from', 'Muka surat dari', 1, 604, h.page_from)}${num('page_to', 'Muka surat hingga', 1, 604, h.page_to)}</div>
+        <label class="f"><span>Gred</span><select name="grade">${Object.entries(GRED).map(([k, v]) => `<option value="${k}"${h.grade === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="f"><span>Catatan pengajar (pilihan)</span><textarea name="teacher_note" rows="2">${esc(h.teacher_note || '')}</textarea></label>
+        <button class="btn block" type="submit" style="margin-top:10px">Simpan perubahan</button></form>
+      ${canDel ? `<button class="btn danger block" data-act="hafDel" data-id="${h.id}" style="margin-top:10px">Padam rekod ini</button>` : '<p class="hint" style="margin-top:10px">Rekod lebih 7 hari hanya boleh dipadam oleh pentadbir.</p>'}`, { type: 'hafEdit', id: h.id });
+  }
   function hafRow(h, withName) {
     return `<div class="row"><div class="grow">
       <div class="t">${withName ? esc(stuName(h.student_id)) + ': ' : ''}${hafTitle(h)}</div>
       <div class="s">${KIND[h.kind] || esc(h.kind)}, ${fmtDate(h.recorded_on)}${h.category && h.category !== 'tahfiz' ? `, ${esc(CAT_SHORT[h.category] || '')}` : ''}</div>
       ${h.teacher_name ? `<div class="s">Pengajar: ${esc(h.teacher_name)}</div>` : ''}
       ${h.teacher_note ? `<div class="s">${esc(h.teacher_note)}</div>` : ''}
-    </div>${gradeBadge(h.grade)}</div>`;
+    </div>${gradeBadge(h.grade)}${isStaff() ? `<button class="btn ghost sm" data-act="hafEdit" data-id="${h.id}" aria-label="Ubah rekod bacaan">Ubah</button>` : ''}</div>`;
   }
 
   function annList(limit) {
@@ -1058,7 +1080,7 @@
     return { start: conv(m[1], m[2], m[3] || m[6]), end: conv(m[4], m[5], m[6] || m[3]) };
   }
   const nowMin = () => { const [hh, mm] = klHM(Date.now()).split(':').map(Number); return hh * 60 + mm; };
-  const todayClasses = (d = today()) => S.d.halaqah.filter((h) => onDay(h, d)).sort((a, b) => (slotOf(a)?.start ?? 9999) - (slotOf(b)?.start ?? 9999));
+  const todayClasses = (d = today()) => S.d.halaqah.filter((h) => onDay(h, d) && progOk(h)).sort((a, b) => (slotOf(a)?.start ?? 9999) - (slotOf(b)?.start ?? 9999));
   function currentClass() {
     const n = nowMin();
     return todayClasses().find((h) => { const sl = slotOf(h); return sl && n >= sl.start - 30 && n <= sl.end + 15; }) || null;
@@ -1067,7 +1089,7 @@
     if (S.attHalaqah !== null && S.attHalaqah !== undefined) return;
     const cur = currentClass();
     const last = localGet('af_lastClass');
-    S.attHalaqah = cur ? cur.id : (last && byId(S.d.halaqah, last) ? last : '');
+    S.attHalaqah = cur ? cur.id : (last && progOk(byId(S.d.halaqah, last)) && byId(S.d.halaqah, last) ? last : (myProgs().length < 3 ? myClasses()[0]?.id || '' : ''));
   }
   function todayChips(d, curId, act) {
     const hs = todayClasses(d);
@@ -1088,7 +1110,8 @@
   }
   function progPicker(date) {
     const cur = byId(S.d.halaqah, S.attHalaqah);
-    const cat = S.attProg || cur?.category || 'mengaji';
+    let cat = S.attProg || cur?.category || myProgs()[0];
+    if (!myProgs().includes(cat)) cat = myProgs()[0];
     const cls = progClasses(cat);
     const todays = new Set(todayClasses(date).map((h) => h.id));
     const live = date === today() ? currentClass()?.id : null;
@@ -1105,7 +1128,7 @@
     const groups = [];
     cls.forEach((h) => { const g = classShort(h).grp; let x = groups.find((y) => y.g === g); if (!x) groups.push(x = { g, hs: [] }); x.hs.push(h); });
     return `<div class="seg seg-prog prog-tabs" role="group" aria-label="Program">
-        ${Object.keys(CAT).map((k) => `<button type="button" data-act="attProg" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}<small>${progClasses(k).length} kelas</small></button>`).join('')}
+        ${myProgs().length > 1 ? myProgs().map((k) => `<button type="button" data-act="attProg" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}<small>${progClasses(k).length} kelas</small></button>`).join('') : `<span class="prog-one">${CAT_SHORT[cat]}</span>`}
       </div>
       <p class="hint" style="margin:6px 16px 0">${CAT[cat]}</p>
       ${groups.length ? groups.map((g) => `<div class="pc-grp">${g.g ? `<span class="tc-lbl">${esc(g.g)}</span>` : ''}<div class="pc-row">${g.hs.map(card).join('')}</div></div>`).join('')
@@ -1116,13 +1139,13 @@
     pickClass();
     {
       const cur = byId(S.d.halaqah, S.attHalaqah);
-      if (cur) S.attProg = cur.category || 'mengaji';
-      else { S.attProg = S.attProg || 'mengaji'; S.attHalaqah = progClasses(S.attProg)[0]?.id || ''; }
+      if (cur && progOk(cur)) S.attProg = cur.category || 'mengaji';
+      else { S.attProg = myProgs().includes(S.attProg) ? S.attProg : myProgs()[0]; S.attHalaqah = progClasses(S.attProg)[0]?.id || ''; }
     }
     const pendIds = new Set(pendingReads(S.attDate, S.attHalaqah).map((x) => x.id));
     const readIds = new Set(S.d.hafazan.filter((h) => h.recorded_on === S.attDate).map((h) => h.student_id));
     const date = S.attDate;
-    const list = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)));
+    const list = S.d.students.filter((s) => s.status === 'aktif' && (S.attHalaqah ? inClass(s, S.attHalaqah) : myClasses().some((h) => inClass(s, h.id))));
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
     const done = list.filter((s) => rec.has(s.id)).length;
     const curH = byId(S.d.halaqah, S.attHalaqah);
@@ -1157,7 +1180,7 @@
   }
   function hafStudentOpts() {
     const hid = hafHalOf();
-    const list = S.d.students.filter((s) => s.status === 'aktif' && (!hid || inClass(s, hid))).sort((a, b) => a.full_name.localeCompare(b.full_name));
+    const list = S.d.students.filter((s) => s.status === 'aktif' && (hid ? inClass(s, hid) : myClasses().some((h) => inClass(s, h.id)))).sort((a, b) => a.full_name.localeCompare(b.full_name));
     return `<option value="">Pilih pelajar (${list.length})</option>` + list.map((s) => {
       const st = attOn(s.id, today());
       const tag = st === 'tidak_hadir' ? ' (tidak hadir)' : st === 'sakit' ? ' (sakit)' : st === 'hadir' || st === 'lewat' ? ' ✓' : '';
@@ -1169,16 +1192,18 @@
   function hafazanForm() {
     const aktif = S.d.students.filter((s) => s.status === 'aktif');
     if (!aktif.length) return empty('Tiada pelajar aktif', 'Tambah pelajar di tab Pelajar dahulu.');
-    const cat = S.recCat || 'tahfiz';
+    let cat = S.recCat || byId(S.d.halaqah, hafHalOf())?.category || myProgs()[0];
+    if (!myProgs().includes(cat)) cat = myProgs()[0];
+    S.recCat = cat;
     const guru = S.d.teachers.filter((t) => t.is_active !== false);
     const num = (name, label, min, max, req) => `<label class="f"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}"${req ? ' required' : ''}></label>`;
     return `<form class="panel pad" data-form="hafazan" id="hafForm">
         <div class="seg seg-prog" style="margin:0" role="group" aria-label="Program">
-          ${Object.keys(CAT).map((k) => `<button type="button" data-act="recCat" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}</button>`).join('')}
+          ${myProgs().map((k) => `<button type="button" data-act="recCat" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}</button>`).join('')}
         </div>
         <input type="hidden" name="category" value="${cat}">
         <p class="hint" style="margin-top:8px">${CAT[cat]}</p>
-        <label class="f"><span>Kelas</span><select id="hafHal"><option value="">Semua kelas</option>${optList(S.d.halaqah, hafHalOf())}</select></label>
+        <label class="f"><span>Kelas</span><select id="hafHal"><option value="">Semua kelas saya</option>${optList(myClasses(), hafHalOf())}</select></label>
         <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required>${hafStudentOpts()}</select></label>
         <p class="hint warn-hint" id="hafAbsent" hidden></p>
         <div>
@@ -1206,7 +1231,7 @@
         <label class="f"><span>Gred</span><select name="grade">${Object.entries(GRED).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label class="f"><span>Catatan pengajar (pilihan)</span><textarea name="teacher_note" rows="2"></textarea></label>
         <button class="btn block" type="submit">Simpan rekod</button></form>
-      <h2 class="sec-title">Rekod terkini</h2><div class="panel">${S.d.hafazan.slice(0, 8).map((h) => hafRow(h, true)).join('') || empty('Belum ada rekod', 'Rekod pertama anda akan muncul di sini.')}</div>`;
+      <h2 class="sec-title">Rekod terkini</h2><div class="panel">${S.d.hafazan.filter((h) => isAdmin() || myProgs().includes(h.category || 'tahfiz')).slice(0, 8).map((h) => hafRow(h, true)).join('') || empty('Belum ada rekod', 'Rekod pertama anda akan muncul di sini.')}</div>`;
   }
 
   function studentForm(s) {
@@ -2889,10 +2914,11 @@
     }).join('');
     const tlist = S.d.teachers.map((t) => {
       const n = faceN(t.id);
-      return `<div class="row"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
+      return `<div class="row urow"><button class="grow plain" data-act="teacher" data-id="${t.id}"><div class="t">${esc(t.full_name)}${t.is_active ? '' : ' <span class="badge warn">Tidak aktif</span>'}</div>
         <div class="s">${(() => { const a = (S.d.tattToday || []).find((x) => x.teacher_id === t.id); return a ? `Masuk hari ini ${klClock(a.clock_in)}, ` : ''; })()}${n ? `<span style="color:var(--g6)">imbas muka didaftar</span>` : 'imbas muka belum didaftar (pilihan)'}</div>
         <div class="s">${t.profile_id ? 'Akaun log masuk dipautkan' : '<span style="color:var(--gold, #B8860B)">Belum dipautkan kepada akaun log masuk</span>'}</div></button>
-        <button class="btn ghost sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula muka' : 'Daftar muka'}</button></div>`;
+        <button class="btn ghost sm" data-act="enroll" data-id="${t.id}">${n ? 'Daftar semula muka' : 'Daftar muka'}</button>
+        <div class="t-progs" role="group" aria-label="Program diajar ${esc(t.full_name)}"><span>Program diajar:</span>${Object.keys(CAT).map((k) => `<button class="chip" data-act="progSet" data-id="${t.id}" data-c="${k}" aria-pressed="${(t.programs || []).includes(k)}">${CAT_SHORT[k]}</button>`).join('')}${(t.programs || []).length ? '' : '<small>Belum dipilih: guru nampak semua program</small>'}</div></div>`;
     }).join('');
     return `<div class="page-head"><button class="back" data-act="tab" data-tab="more">‹ Lagi</button><h1>Kehadiran guru</h1></div>
       <div class="month-nav"><button class="icon-btn" data-act="guruDay" data-n="-1" aria-label="Hari sebelum">‹</button>
@@ -3150,6 +3176,17 @@
       } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
+    hafEdit(el) { const h = byId(S.d.hafazan, el.dataset.id) || Object.values(S.stuHaf || {}).flat().find((x) => x.id === el.dataset.id); if (h) hafEditSheet(h); },
+    async hafDel(el) {
+      if (!confirm('Padam rekod bacaan ini? Tindakan ini tidak boleh dibatalkan.')) return;
+      if (await run(() => q(sb.from('hafazan_records').delete().eq('id', el.dataset.id)), 'Rekod bacaan dipadam')) { S.stuHaf = {}; await refresh('hafazan'); closeSheet(); render(); }
+    },
+    async progSet(el) {
+      const t = byId(S.d.teachers, el.dataset.id); if (!t) return;
+      const k = el.dataset.c; const cur = t.programs || [];
+      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].sort((a, b) => Object.keys(CAT).indexOf(a) - Object.keys(CAT).indexOf(b));
+      if (await run(() => q(sb.from('teachers').update({ programs: next.length ? next : null }).eq('id', t.id)), `Program ${honor(t.full_name, t.gender)} dikemas kini`)) { await refresh('teachers'); render(); }
+    },
     notifOpen() { notifSheet(); },
     notifGo(el) { closeSheet(); S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     qrPaid() {
@@ -3555,6 +3592,16 @@
       const fd = new FormData(f);
       if (!val(fd, 'student_id')) { toast('Taip nama, kemudian tekan nama pelajar dalam senarai.', true); return; }
       if (await run(() => q(sb.rpc('approve_link', { p_request: val(fd, 'req'), p_student: val(fd, 'student_id') })), 'Dipautkan')) { await refresh('linkreqs', 'guardians', 'students'); closeSheet(); render(); }
+    },
+    async hafEdit(f) {
+      const fd = new FormData(f); const id = val(fd, 'id');
+      const n = (k) => { const v = val(fd, k); return v === '' || v == null ? null : Number(v); };
+      const row = { recorded_on: val(fd, 'recorded_on'), kind: val(fd, 'kind'), grade: val(fd, 'grade'), teacher_note: nul(val(fd, 'teacher_note')),
+        page_from: n('page_from'), page_to: n('page_to') };
+      if (fd.has('surah')) row.surah = nul(val(fd, 'surah'));
+      if (fd.has('ayat_from')) { row.ayat_from = n('ayat_from'); row.ayat_to = n('ayat_to'); if (row.ayat_from && row.ayat_to && row.ayat_to < row.ayat_from) { toast('Ayat hingga mesti sama atau lebih besar daripada ayat dari.', true); return; } }
+      if (fd.has('iqra_book')) row.iqra_book = n('iqra_book');
+      if (await run(() => q(sb.from('hafazan_records').update(row).eq('id', id)), 'Rekod bacaan dikemas kini')) { S.stuHaf = {}; await refresh('hafazan'); closeSheet(); render(); }
     },
     async qrPaid(f) {
       const fd = new FormData(f);
