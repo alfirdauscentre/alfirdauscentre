@@ -1292,3 +1292,11 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .tday .chip.ok{border-color:var(--g6,#1E8F52)}
 .tday .chip.bad{border-color:#D92D20}
 .att.tf-row{flex-wrap:nowrap;align-items:center}.att.tf-row .att-name{text-align:left}
+/* Sejarah bacaan */
+.hist{display:grid;gap:10px}
+.hist-day{border-left:3px solid var(--g6,#1E8F52);padding-left:10px}
+.hist-d{font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px;text-transform:uppercase;letter-spacing:.03em}
+.hist-r{display:grid;grid-template-columns:76px 1fr;gap:2px 8px;font-size:14px;padding:2px 0}
+.hist-r small{grid-column:2;color:var(--mut);font-size:12.5px}
+.hist-fold{margin:6px 0 4px}
+.hist-fold summary{cursor:pointer;font-weight:600;padding:6px 0}

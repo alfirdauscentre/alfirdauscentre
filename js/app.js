@@ -1170,6 +1170,28 @@
   }
 
   /* ---------- Kelas Tahfiz: hadir / tidak hadir / belum, dan 3 bacaan (Talaqi, Tasmik, Murajaah) ---------- */
+  // Sejarah bacaan pelajar (minggu lepas dan sebelumnya), dikumpul ikut tarikh
+  S.tfHist = {};
+  async function loadHist(sid) {
+    try {
+      S.tfHist[sid] = await q(sb.from('hafazan_records').select('*').eq('student_id', sid)
+        .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(40));
+    } catch (e) { console.error(e); S.tfHist[sid] = S.tfHist[sid] || []; }
+  }
+  function histHtml(sid, exceptDate) {
+    const recs = (S.tfHist[sid] || []).filter((h) => h.recorded_on !== exceptDate);
+    if (!S.tfHist[sid]) return '<p class="hint">Memuatkan bacaan sebelum ini…</p>';
+    if (!recs.length) return '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>';
+    const days = []; for (const h of recs) { let d = days.find((x) => x.d === h.recorded_on); if (!d) days.push(d = { d: h.recorded_on, l: [] }); d.l.push(h); }
+    return days.slice(0, 8).map((d) => `<div class="hist-day"><div class="hist-d">${esc(fmtDate(d.d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</div>
+      ${d.l.sort((a, b) => TF_KINDS.indexOf(a.kind) - TF_KINDS.indexOf(b.kind)).map((h) => `<div class="hist-r"><b>${esc(KIND[h.kind] || h.kind)}</b><span>${hafTitle(h)}${h.grade ? ` · ${esc(GRED[h.grade] || h.grade)}` : ''}</span>${h.teacher_note ? `<small>${esc(h.teacher_note)}</small>` : ''}</div>`).join('')}</div>`).join('');
+  }
+  async function showHist(sid, exceptDate, boxSel = '#histBox') {
+    const paint = () => { const b = $(boxSel); if (b) b.innerHTML = histHtml(sid, exceptDate); };
+    paint(); await loadHist(sid); paint();
+  }
+
+
   const TF_KINDS = ['sabaq', 'sabqi', 'manzil'];
   const TF_CUTOFF = 11 * 60; // 11.00 pagi
   const tfDone = (sid, date) => new Set(S.d.hafazan.filter((h) => h.student_id === sid && h.recorded_on === date && TF_KINDS.includes(h.kind)).map((h) => h.kind));
@@ -1224,7 +1246,9 @@
         return `<div class="row"><div class="grow"><div class="t">${r ? '✅' : '○'} ${KIND_LONG[k]}</div><div class="s">${r ? `${hafTitle(r)}${r.grade ? ` · ${esc(GRED[r.grade] || r.grade)}` : ''}${r.teacher_note ? ` · ${esc(r.teacher_note)}` : ''}` : 'Belum direkod'}</div></div>
           ${r ? `<button class="btn ghost sm" data-act="hafEdit" data-id="${r.id}">Ubah</button>` : `<button class="btn sm" data-act="tfRec" data-id="${sid}" data-k="${k}">Rekod</button>`}</div>`; }).join('')}
         ${recs.filter((x) => !TF_KINDS.includes(x.kind)).map((x) => hafRow(x, false)).join('')}</div>
+      <h3>Bacaan sebelum ini</h3><div class="panel pad hist" id="histBox"></div>
       <button class="btn ghost block" data-act="close" style="margin-top:12px">Tutup</button>`, { type: 'tfDay', id: sid });
+    showHist(sid, date);
   }
   function tahfizTodayCard() {
     const cls = todayClasses().filter((h) => h.category === 'tahfiz' || myProgs().length < 3);
@@ -1275,6 +1299,8 @@
         <label class="f"><span>Kelas</span><select id="hafHal"><option value="">Semua kelas saya</option>${optList(myClasses(), hafHalOf())}</select></label>
         <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required>${hafStudentOpts()}</select></label>
         <p class="hint warn-hint" id="hafAbsent" hidden></p>
+        ${S.sheet?.type === 'quickRec' ? '' : (() => { const pre = S.lastStudent && byId(S.d.students, S.lastStudent); if (pre) setTimeout(() => showHist(pre.id, null, '#hafHist'), 0);
+          return `<details class="hist-fold" id="hafHistWrap"${pre ? ' open' : ' hidden'}><summary>Bacaan sebelum ini</summary><div class="hist" id="hafHist"></div></details>`; })()}
         <div>
           <label class="f"><span>Pengajar</span>${guru.length
             ? `<select name="teacher_id" required><option value="">Pilih pengajar</option>${optList(guru, S.lastTeacher || myTeacher()?.id, 'id', 'full_name')}</select>`
@@ -1861,11 +1887,13 @@
         <div class="grow"><div class="t">${esc(st.full_name)}</div><div class="s">${esc(classNames(st) || 'Tiada kelas')}</div>
           <div class="qr-badges">${att ? `<span class="badge ${att === 'hadir' || att === 'lewat' ? 'ok' : 'warn'}">${esc(HADIR_LONG[att])} hari ini</span>` : '<span class="badge">Belum direkod hadir</span>'}
           ${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
-      ${last.length ? `<h3>Bacaan terakhir</h3><div class="panel">${last.map((x) => hafRow(x, false)).join('')}</div>` : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>'}
+      ${h?.category === 'tahfiz' ? '<h3>Bacaan sebelum ini</h3><div class="panel pad hist" id="histBox"></div>'
+        : last.length ? `<h3>Bacaan terakhir</h3><div class="panel">${last.map((x) => hafRow(x, false)).join('')}</div>` : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>'}
       <h3>Rekod bacaan hari ini</h3>
       ${hafazanForm()}
       <button class="btn ghost block" data-act="close" style="margin-top:10px">${S.sscan ? 'Langkau, imbas pelajar seterusnya' : 'Tutup'}</button>`, { type: 'quickRec', id: sid });
     syncHafForm();
+    if (h?.category === 'tahfiz') showHist(sid, today());
   }
 
   function sscanList() {
@@ -3849,7 +3877,7 @@
       const pf = intOr('page_from'); let pt = intOr('page_to');
       if (pt !== null && pf === null) { toast('Isi “muka surat dari” dahulu.', true); return; }
       if (pf !== null && (pf < 1 || pf > 604)) { toast('Muka surat mesti antara 1 dan 604.', true); return; }
-      if (pt !== null && (pt < pf || pt > 604)) { toast('Muka surat “hingga” mesti sama atau lebih besar daripada “dari”.', true); return; }
+      if (pt !== null && (pt < 1 || pt > 604)) { toast('Muka surat mesti antara 1 hingga 604.', true); return; }
       if (pt === null) pt = pf;
       const row = { student_id: val(fd, 'student_id'), category: cat, kind, recorded_on: val(fd, 'recorded_on'),
         teacher_id: tid, teacher_name: tname, page_from: pf, page_to: pt, iqra_book: null,
@@ -4088,6 +4116,8 @@
       const s = byId(S.d.students, e.target.value);
       const h = s && classesOf(s)[0];
       if (h?.category && h.category !== S.recCat) setRecCat(h.category);
+      const wrap = $('#hafHistWrap');
+      if (wrap) { wrap.hidden = !e.target.value; if (e.target.value) { wrap.open = true; showHist(e.target.value, null, '#hafHist'); } }
     }
     if (e.target.classList.contains('role-select')) {
       const sel = e.target; const uid = sel.dataset.uid; const role = sel.value;
