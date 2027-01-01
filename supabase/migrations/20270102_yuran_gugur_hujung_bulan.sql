@@ -1,0 +1,3 @@
+-- Lihat migrasi 'yuran_gugur_hujung_bulan' di Supabase: yuran dikenakan awal bulan,
+-- digugurkan (tiada_kehadiran) selepas bulan tamat jika pelajar langsung tidak hadir.
+-- pg_cron 'yuran-gugur-hujung-bulan' 30 16 * * * (00:30 waktu Malaysia).

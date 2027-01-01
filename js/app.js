@@ -889,7 +889,7 @@
         <div class="panel"><dl class="ledger">
           <div><dt>Dikutip</dt><dd style="font-size:20px">${rm(sum(paid, (f) => f.amount))}</dd></div>
           <div><dt>Belum dijelaskan</dt><dd style="font-size:20px">${rm(sum(unpaid, (f) => f.amount))}</dd></div></dl></div>
-        <p class="hint" style="margin:8px 16px 0">Yuran bulanan dijana secara automatik mengikut yuran kelas setiap pelajar.${S.month > monthStart() ? ' Yuran bulan ini akan dijana bila bulan bermula.' : ''}</p>
+        <p class="hint" style="margin:8px 16px 0">Yuran bulanan dijana secara automatik mengikut yuran kelas setiap pelajar. Pelajar yang langsung tidak hadir sepanjang bulan digugurkan yurannya secara automatik selepas bulan tamat.${S.month > monthStart() ? ' Yuran bulan ini akan dijana bila bulan bermula.' : ''}</p>
         ${noClassFee && S.month <= monthStart() ? `<div class="alert warn" style="margin:10px 16px 0">${noClassFee} pelajar aktif tiada yuran kelas, jadi yuran mereka tidak dapat dijana. Tetapkan yuran bulanan di <b>Kelas → Ubah</b>, atau masukkan pelajar ke dalam kelas. <button class="link" data-act="genFees">Jana secara manual</button></div>` : ''}
         ${noticeBlock()}
         ${classFeeTable(feeM)}
@@ -1551,7 +1551,7 @@
       const kidsOwe = S.d.fees.filter((f) => f.status === 'belum_bayar' && !isPendingFee(f) && Number(f.amount) > 0 && myKids().some((k) => k.id === f.student_id));
       const rejected = (S.d.notices || []).filter((n) => n.status === 'ditolak' && n.decided_at && Date.now() - new Date(n.decided_at).getTime() < 14 * 864e5).slice(0, 2);
       const paidTotal = sum(list.filter((f) => f.status === 'dibayar'), (f) => f.amount);
-      const waivedNote = (f) => f.period === monthStart() ? 'Dikira selepas anak hadir bulan ini' : 'Tidak dikenakan: tiada kehadiran';
+      const waivedNote = (f) => 'Tidak dikenakan: tiada kehadiran';
       const seal = '<svg class="seal" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4l11 27 27-11-11 27 27 11-27 11 11 27-27-11-11 27-11-27-27 11 11-27L4 50l27-11L20 12l27 11z" fill="currentColor"/></svg>';
       return `<div class="page-head"><h1>Yuran</h1><p class="sub">${esc(c.full_name)}</p></div>${childSwitcher()}
         <div class="fee-hero ${owed ? 'owe' : 'clear'}">${seal}
@@ -2865,9 +2865,8 @@
     const list = (S.d.feesWaived || []).filter((f) => f.period === S.month)
       .sort((a, b) => stuName(a.student_id).localeCompare(stuName(b.student_id), 'ms'));
     if (!list.length) return '';
-    const cur = S.month === monthStart();
     return `<details class="fold waived"><summary><span>Tidak dikenakan: tiada kehadiran</span><span class="badge">${list.length} pelajar · ${rm(sum(list, (f) => f.amount))}</span></summary>
-      <p class="hint" style="margin:0 16px 8px">${cur ? 'Pelajar ini belum hadir langsung bulan ini. Yuran akan dikira sendiri sebaik pelajar hadir sekali.' : 'Pelajar ini tidak hadir langsung bulan itu, jadi yuran tidak dikenakan.'} Yuran ini tidak dikira sebagai tunggakan dan tidak dihantar peringatan.</p>
+      <p class="hint" style="margin:0 16px 8px">Pelajar ini tidak hadir langsung bulan itu, jadi yuran digugurkan secara automatik pada akhir bulan. Yuran ini tidak dikira sebagai tunggakan dan tidak dihantar peringatan.</p>
       ${list.map((f) => `<div class="row urow"><div class="grow"><div class="t">${esc(stuName(f.student_id))}</div><div class="s">${esc(classNames(byId(S.d.students, f.student_id) || {}) || 'Tiada kelas')} · ${rm(f.amount)}</div></div>
         <div class="row-btns"><button class="btn ghost sm" data-act="feePay" data-id="${f.id}" title="Ibu bapa bayar lebih awal">Tanda dibayar</button></div></div>`).join('')}</details>`;
   }
