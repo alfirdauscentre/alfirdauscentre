@@ -1343,16 +1343,19 @@
     S.recCat = cat;
     const guru = S.d.teachers.filter((t) => t.is_active !== false);
     const num = (name, label, min, max, req) => `<label class="f"><span>${label}</span><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}"${req ? ' required' : ''}></label>`;
+    const fixed = !!S.qrFixed;
+    const fh = fixed ? byId(S.d.halaqah, hafHalOf()) : null;
     return `<form class="panel pad" data-form="hafazan" id="hafForm">
-        <div class="seg seg-prog" style="margin:0" role="group" aria-label="Program">
+        ${fixed ? `<div class="qr-fixed"><span class="badge">${esc(CAT_SHORT[cat])}</span><b>${esc(fh?.name || 'Tiada kelas')}</b></div>` : ''}
+        <div class="seg seg-prog" style="margin:0" role="group" aria-label="Program"${fixed ? ' hidden' : ''}>
           ${myProgs().map((k) => `<button type="button" data-act="recCat" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}</button>`).join('')}
         </div>
         <input type="hidden" name="category" value="${cat}">
-        <p class="hint" style="margin-top:8px">${CAT[cat]}</p>
+        <div${fixed ? ' hidden' : ''}><p class="hint" style="margin-top:8px">${CAT[cat]}</p>
         <label class="f"><span>Kelas</span><select id="hafHal"><option value="">Semua kelas saya</option>${optList(myClasses(), hafHalOf())}</select></label>
-        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required>${hafStudentOpts()}</select></label>
+        <label class="f"><span>Pelajar</span><select name="student_id" id="hafStudent" required>${hafStudentOpts()}</select></label></div>
         <p class="hint warn-hint" id="hafAbsent" hidden></p>
-        ${S.sheet?.type === 'quickRec' ? '' : (() => { const pre = S.lastStudent && byId(S.d.students, S.lastStudent); if (pre) setTimeout(() => showHist(pre.id, null, '#hafHist'), 0);
+        ${fixed ? '' : (() => { const pre = S.lastStudent && byId(S.d.students, S.lastStudent); if (pre) setTimeout(() => showHist(pre.id, null, '#hafHist'), 0);
           return `<details class="hist-fold" id="hafHistWrap"${pre ? ' open' : ' hidden'}><summary>Bacaan sebelum ini</summary><div class="hist" id="hafHist"></div></details>`; })()}
         <div>
           <label class="f"><span>Pengajar</span>${guru.length
@@ -1928,7 +1931,8 @@
     const st = byId(S.d.students, sid);
     if (!st) return;
     const cls = classesOf(st);
-    const h = cls.find((x) => x.id === S.attHalaqah) || cls[0];
+    const h = cls.find((x) => x.id === S.qrHal) || cls.find((x) => x.id === S.attHalaqah) || cls[0];
+    S.qrHal = '';
     S.lastStudent = sid;
     S.hafHal = h ? h.id : '';
     if (h?.category) S.recCat = h.category;
@@ -1942,8 +1946,9 @@
           ${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
       <h3>Rekod bacaan</h3><div class="panel pad hist" id="histBox">${last.length ? recList(last) : ''}</div>
       <h3>Rekod bacaan hari ini</h3>
-      ${hafazanForm()}
+      ${(S.qrFixed = true, hafazanForm())}
       <button class="btn ghost block" data-act="close" style="margin-top:10px">${S.sscan ? 'Langkau, imbas pelajar seterusnya' : 'Tutup'}</button>`, { type: 'quickRec', id: sid });
+    S.qrFixed = false;
     syncHafForm();
     showHist(sid, null);
   }
@@ -3208,7 +3213,7 @@
       openSheet('Belum direkod bacaan', `<p class="s" style="margin:0 0 8px">${list.length} pelajar hadir pada ${esc(fmtDate(S.attDate))} tetapi belum ada rekod bacaan.</p>
         <div class="panel">${list.map((x) => `<div class="row"><div class="grow"><div class="t">${esc(x.full_name)}</div><div class="s">${esc(classNames(x))}</div></div><button class="btn sm" data-act="quickRec" data-id="${x.id}">Rekod</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Semua sudah direkod ✓</p>'}</div>`, { type: 'plain' });
     },
-    quickRec(el) { if (S.sscan) SS.paused = true; carryStudent(el.dataset.id); openQuickRec(el.dataset.id); },
+    quickRec(el) { if (S.sscan) SS.paused = true; if (S.sheet?.type === 'tfDay') S.qrHal = S.tfHal || ''; carryStudent(el.dataset.id); openQuickRec(el.dataset.id); },
     ssRecordToggle() { S.ssRecord = S.ssRecord === false; const b = $('[data-act=ssRecordToggle]'); if (b) { b.classList.toggle('on', S.ssRecord); b.setAttribute('aria-pressed', String(S.ssRecord)); b.textContent = S.ssRecord ? '✓ Buka rekod bacaan selepas imbas' : 'Kehadiran sahaja'; } },
     faceSearch() {
       S.attDate = today();
@@ -3320,13 +3325,13 @@
       } catch (e) { fail(e); el.disabled = false; el.innerHTML = label; }
     },
     claimNow() { claimNowSheet(); },
-    tfDay(el) { tahfizDaySheet(el.dataset.id); },
-    tfDayHome(el) { S.attDate = today(); tahfizDaySheet(el.dataset.id, today(), el.dataset.h || ''); },
+    tfDay(el) { S.tfHal = S.attHalaqah || ''; tahfizDaySheet(el.dataset.id); },
+    tfDayHome(el) { S.attDate = today(); S.tfHal = el.dataset.h || ''; tahfizDaySheet(el.dataset.id, today(), S.tfHal); },
     tfRec(el) {
       const sid = el.dataset.id; const k = el.dataset.k; const date = S.attDate || today();
       const r = S.d.hafazan.find((h) => h.student_id === sid && h.recorded_on === date && h.kind === k);
       if (r) { hafEditSheet(r); return; }
-      S.recCat = 'tahfiz'; S.tfKind = k; carryStudent(sid); openQuickRec(sid);
+      S.recCat = 'tahfiz'; S.tfKind = k; S.qrHal = S.tfHal || ''; carryStudent(sid); openQuickRec(sid);
     },
     hafEdit(el) { const h = byId(S.d.hafazan, el.dataset.id) || Object.values(S.stuHaf || {}).flat().find((x) => x.id === el.dataset.id); if (h) hafEditSheet(h); },
     async hafDel(el) {
