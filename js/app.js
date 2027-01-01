@@ -1245,13 +1245,13 @@
     const simple = (x, i, opts) => `<div class="att" data-st="${rec.get(x.id) || ''}" data-sid="${x.id}" data-name="${esc(x.full_name.toLowerCase())}"${hid(x)}><span class="att-no">${i + 1}</span><button class="t att-name" data-act="tfDay" data-id="${x.id}">${esc(x.full_name)}</button>${btns(x, opts)}</div>`;
     return `<div class="tf-lists">
       <div class="counts c3 day-counts tf-counts"><div class="ok"><b class="num">${hadir.length}</b><span>Hadir</span></div><div class="${tidak.length ? 'bad' : ''}"><b class="num">${tidak.length}</b><span>Tidak hadir</span></div><div><b class="num">${belum.length}</b><span>Belum ditanda</span></div></div>
-      ${belum.length ? `<h2 class="sec-title">Belum ditanda <span class="badge">${belum.length}</span></h2>
-        <p class="hint" style="margin:0 16px 8px">${after ? 'Sudah lepas 11 pagi: pelajar ini akan dimasukkan ke senarai Tidak hadir.' : 'Pelajar yang belum ditanda sebelum 11 pagi akan dimasukkan ke senarai Tidak hadir secara automatik.'}</p>
-        <div class="panel att-list">${belum.map((x, i) => simple(x, i, ['hadir', 'tidak_hadir'])).join('')}</div>` : ''}
       <h2 class="sec-title">Hadir <span class="badge ok">${hadir.length}</span>${hadir.length ? `<small class="tf-sum">${full}/${hadir.length} lengkap 3 bacaan</small>` : ''}</h2>
       <div class="panel att-list">${hadir.map(hadirRow).join('') || '<p class="hint" style="padding:12px 16px">Belum ada pelajar ditanda hadir.</p>'}</div>
       <h2 class="sec-title">Tidak hadir <span class="badge ${tidak.length ? 'bad' : ''}">${tidak.length}</span></h2>
       <div class="panel att-list">${tidak.map((x, i) => simple(x, i, ['hadir'])).join('') || '<p class="hint" style="padding:12px 16px">Tiada.</p>'}</div>
+      ${belum.length ? `<h2 class="sec-title">Belum ditanda <span class="badge">${belum.length}</span></h2>
+        <p class="hint" style="margin:0 16px 8px">${after ? 'Sudah lepas 11 pagi: pelajar ini akan dimasukkan ke senarai Tidak hadir.' : 'Pelajar yang belum ditanda sebelum 11 pagi akan dimasukkan ke senarai Tidak hadir secara automatik.'}</p>
+        <div class="panel att-list">${belum.map((x, i) => simple(x, i, ['hadir', 'tidak_hadir'])).join('')}</div>` : ''}
       <p class="hint" style="margin:8px 16px 0">Pelajar baru sampai? Tekan <b>Hadir</b> di senarai Tidak hadir. Tekan nama pelajar untuk lihat dan ubah bacaan hari ini. Tekan Talaqi / Tasmik / Murajaah untuk rekod atau ubah bacaan itu.</p></div>`;
   }
   function tahfizDaySheet(sid, date = S.attDate || today(), hid = '') {

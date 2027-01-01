@@ -1317,3 +1317,4 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 @media(min-width:900px){.thome{max-width:760px;margin:0 auto}}
 .tgreet{padding-bottom:14px}.tgreet .greet-d{border:0;padding-bottom:0;margin-bottom:0}.tgreet::after{display:none}
 .qr-fixed{display:flex;align-items:center;gap:8px;margin-bottom:4px}.qr-fixed b{font-size:16px}
+.tf-row{position:relative}.tf-row>.grow{padding-right:44px}.tf-row .tf-undo{position:absolute;top:10px;right:10px;margin:0}
