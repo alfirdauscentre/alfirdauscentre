@@ -1241,13 +1241,16 @@
       <div class="panel att-list">${tidak.map((x, i) => simple(x, i, ['hadir'])).join('') || '<p class="hint" style="padding:12px 16px">Tiada.</p>'}</div>
       <p class="hint" style="margin:8px 16px 0">Pelajar baru sampai? Tekan <b>Hadir</b> di senarai Tidak hadir. Tekan nama pelajar untuk lihat dan ubah bacaan hari ini. Tekan Talaqi / Tasmik / Murajaah untuk rekod atau ubah bacaan itu.</p></div>`;
   }
-  function tahfizDaySheet(sid, date = S.attDate || today()) {
+  function tahfizDaySheet(sid, date = S.attDate || today(), hid = '') {
     const st = byId(S.d.students, sid); if (!st) return;
+    const h0 = hid ? byId(S.d.halaqah, hid) : null;
+    const isTf = h0 ? h0.category === 'tahfiz' : S.d.halaqah.some((h) => h.category === 'tahfiz' && inClass(st, h.id));
     const recs = S.d.hafazan.filter((h) => h.student_id === sid && h.recorded_on === date);
     const att = attOn(sid, date);
     openSheet(st.full_name, `<p class="s" style="margin:0 0 8px">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${att ? `<span class="badge ${['hadir', 'lewat'].includes(att) ? 'ok' : 'bad'}">${esc(HADIR_LONG[att])}</span>` : '<span class="badge">Belum ditanda</span>'}</p>
-      <div class="tf-kinds tf-kinds-lg">${TF_KINDS.map((k) => { const r = recs.find((x) => x.kind === k);
-        return `<button class="tf-k${r ? ' done' : ''}" data-act="tfRec" data-id="${sid}" data-k="${k}">${r ? '✅' : '＋'} ${KIND[k]}</button>`; }).join('')}</div>
+      ${isTf ? `<div class="tf-kinds tf-kinds-lg">${TF_KINDS.map((k) => { const r = recs.find((x) => x.kind === k);
+        return `<button class="tf-k${r ? ' done' : ''}" data-act="tfRec" data-id="${sid}" data-k="${k}">${r ? '✅' : '＋'} ${KIND[k]}</button>`; }).join('')}</div>`
+        : `<button class="btn block" data-act="quickRec" data-id="${sid}">${icon('plus')}${recs.length ? 'Tambah rekod bacaan' : 'Rekod bacaan hari ini'}</button>`}
       <h3>Rekod bacaan</h3><div class="panel pad hist" id="histBox">${recs.length ? recList(recs) : ''}</div>
       <button class="btn ghost block" data-act="close" style="margin-top:12px">Tutup</button>`, { type: 'tfDay', id: sid });
     showHist(sid, null);
@@ -3318,7 +3321,7 @@
     },
     claimNow() { claimNowSheet(); },
     tfDay(el) { tahfizDaySheet(el.dataset.id); },
-    tfDayHome(el) { S.attDate = today(); tahfizDaySheet(el.dataset.id, today()); },
+    tfDayHome(el) { S.attDate = today(); tahfizDaySheet(el.dataset.id, today(), el.dataset.h || ''); },
     tfRec(el) {
       const sid = el.dataset.id; const k = el.dataset.k; const date = S.attDate || today();
       const r = S.d.hafazan.find((h) => h.student_id === sid && h.recorded_on === date && h.kind === k);
