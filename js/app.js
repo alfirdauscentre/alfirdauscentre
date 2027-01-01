@@ -1178,13 +1178,18 @@
         .order('recorded_on', { ascending: false }).order('created_at', { ascending: false }).limit(40));
     } catch (e) { console.error(e); S.tfHist[sid] = S.tfHist[sid] || []; }
   }
-  function histHtml(sid, exceptDate) {
-    const recs = (S.tfHist[sid] || []).filter((h) => h.recorded_on !== exceptDate);
-    if (!S.tfHist[sid]) return '<p class="hint">Memuatkan bacaan sebelum ini…</p>';
-    if (!recs.length) return '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>';
+  // Satu senarai ringkas: dikumpul ikut tarikh, satu baris setiap bacaan
+  function recList(recs, maxDays = 8) {
+    const order = ['sabaq', 'sabqi', 'manzil', 'iqra', 'tilawah'];
     const days = []; for (const h of recs) { let d = days.find((x) => x.d === h.recorded_on); if (!d) days.push(d = { d: h.recorded_on, l: [] }); d.l.push(h); }
-    return days.slice(0, 8).map((d) => `<div class="hist-day"><div class="hist-d">${esc(fmtDate(d.d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</div>
-      ${d.l.sort((a, b) => TF_KINDS.indexOf(a.kind) - TF_KINDS.indexOf(b.kind)).map((h) => `<div class="hist-r"><b>${esc(KIND[h.kind] || h.kind)}</b><span>${hafTitle(h)}${h.grade ? ` · ${esc(GRED[h.grade] || h.grade)}` : ''}</span>${h.teacher_note ? `<small>${esc(h.teacher_note)}</small>` : ''}</div>`).join('')}</div>`).join('');
+    const who = (h) => (h.teacher_name ? h.teacher_name.split(' ').slice(0, 2).join(' ') : '');
+    return days.slice(0, maxDays).map((d) => `<div class="hist-day"><div class="hist-d">${d.d === today() ? 'Hari ini · ' : ''}${esc(fmtDate(d.d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}${who(d.l[0]) ? `<span>${esc(who(d.l[0]))}</span>` : ''}</div>
+      ${d.l.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((h) => `<div class="hist-r"><b>${esc(KIND[h.kind] || h.kind)}</b><span>${hafTitle(h)}${h.grade ? ` <i class="g-${esc(h.grade)}">${esc(GRED[h.grade] || h.grade)}</i>` : ''}</span>${isStaff() ? `<button class="link" data-act="hafEdit" data-id="${h.id}">Ubah</button>` : ''}${h.teacher_note ? `<small>${esc(h.teacher_note)}</small>` : ''}</div>`).join('')}</div>`).join('');
+  }
+  function histHtml(sid, exceptDate) {
+    if (!S.tfHist[sid]) return '<p class="hint">Memuatkan rekod bacaan…</p>';
+    const recs = S.tfHist[sid].filter((h) => h.recorded_on !== exceptDate);
+    return recs.length ? recList(recs) : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>';
   }
   async function showHist(sid, exceptDate, boxSel = '#histBox') {
     const paint = () => { const b = $(boxSel); if (b) b.innerHTML = histHtml(sid, exceptDate); };
@@ -1241,14 +1246,11 @@
     const recs = S.d.hafazan.filter((h) => h.student_id === sid && h.recorded_on === date);
     const att = attOn(sid, date);
     openSheet(st.full_name, `<p class="s" style="margin:0 0 8px">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${att ? `<span class="badge ${['hadir', 'lewat'].includes(att) ? 'ok' : 'bad'}">${esc(HADIR_LONG[att])}</span>` : '<span class="badge">Belum ditanda</span>'}</p>
-      <h3>Bacaan hari ini</h3>
-      <div class="panel">${TF_KINDS.map((k) => { const r = recs.find((x) => x.kind === k);
-        return `<div class="row"><div class="grow"><div class="t">${r ? '✅' : '○'} ${KIND_LONG[k]}</div><div class="s">${r ? `${hafTitle(r)}${r.grade ? ` · ${esc(GRED[r.grade] || r.grade)}` : ''}${r.teacher_note ? ` · ${esc(r.teacher_note)}` : ''}` : 'Belum direkod'}</div></div>
-          ${r ? `<button class="btn ghost sm" data-act="hafEdit" data-id="${r.id}">Ubah</button>` : `<button class="btn sm" data-act="tfRec" data-id="${sid}" data-k="${k}">Rekod</button>`}</div>`; }).join('')}
-        ${recs.filter((x) => !TF_KINDS.includes(x.kind)).map((x) => hafRow(x, false)).join('')}</div>
-      <h3>Bacaan sebelum ini</h3><div class="panel pad hist" id="histBox"></div>
+      <div class="tf-kinds tf-kinds-lg">${TF_KINDS.map((k) => { const r = recs.find((x) => x.kind === k);
+        return `<button class="tf-k${r ? ' done' : ''}" data-act="tfRec" data-id="${sid}" data-k="${k}">${r ? '✅' : '＋'} ${KIND[k]}</button>`; }).join('')}</div>
+      <h3>Rekod bacaan</h3><div class="panel pad hist" id="histBox">${recs.length ? recList(recs) : ''}</div>
       <button class="btn ghost block" data-act="close" style="margin-top:12px">Tutup</button>`, { type: 'tfDay', id: sid });
-    showHist(sid, date);
+    showHist(sid, null);
   }
   function tahfizTodayCard() {
     const cls = todayClasses().filter((h) => h.category === 'tahfiz' || myProgs().length < 3);
@@ -1370,7 +1372,7 @@
         <p class="hint" style="grid-column:1/-1;margin:4px 0 0">Biasanya tidak perlu: ibu bapa yang mendaftar dan menulis nama anak ini akan dipautkan secara automatik.</p></form>`
         : '<p class="hint">Tiada akaun ibu bapa lain untuk dipautkan. Ibu bapa perlu mendaftar dahulu di halaman log masuk.</p>'}` : ''}
       ${admin ? regFeeHtml(s) : ''}
-      <h3>Bacaan terkini</h3><div class="panel">${recs.map((h) => hafRow(h, false)).join('') || '<p class="hint" style="padding:12px 0">Belum ada rekod.</p>'}</div>
+      <h3>Bacaan terkini</h3><div class="panel pad hist">${recs.length ? recList(recs) : '<p class="hint">Belum ada rekod.</p>'}</div>
       ${admin ? `<div class="actions"><button class="btn ghost" data-act="editStudent" data-id="${id}">Sunting</button><button class="btn danger" data-act="delStudent" data-id="${id}">Padam</button></div>` : ''}`;
   }
 
@@ -1887,13 +1889,12 @@
         <div class="grow"><div class="t">${esc(st.full_name)}</div><div class="s">${esc(classNames(st) || 'Tiada kelas')}</div>
           <div class="qr-badges">${att ? `<span class="badge ${att === 'hadir' || att === 'lewat' ? 'ok' : 'warn'}">${esc(HADIR_LONG[att])} hari ini</span>` : '<span class="badge">Belum direkod hadir</span>'}
           ${doneToday ? '<span class="badge ok">Bacaan hari ini sudah direkod</span>' : '<span class="badge warn">Bacaan hari ini belum direkod</span>'}</div></div></div>
-      ${h?.category === 'tahfiz' ? '<h3>Bacaan sebelum ini</h3><div class="panel pad hist" id="histBox"></div>'
-        : last.length ? `<h3>Bacaan terakhir</h3><div class="panel">${last.map((x) => hafRow(x, false)).join('')}</div>` : '<p class="hint">Belum ada rekod bacaan sebelum ini.</p>'}
+      <h3>Rekod bacaan</h3><div class="panel pad hist" id="histBox">${last.length ? recList(last) : ''}</div>
       <h3>Rekod bacaan hari ini</h3>
       ${hafazanForm()}
       <button class="btn ghost block" data-act="close" style="margin-top:10px">${S.sscan ? 'Langkau, imbas pelajar seterusnya' : 'Tutup'}</button>`, { type: 'quickRec', id: sid });
     syncHafForm();
-    if (h?.category === 'tahfiz') showHist(sid, today());
+    showHist(sid, null);
   }
 
   function sscanList() {

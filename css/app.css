@@ -1300,3 +1300,12 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .hist-r small{grid-column:2;color:var(--mut);font-size:12.5px}
 .hist-fold{margin:6px 0 4px}
 .hist-fold summary{cursor:pointer;font-weight:600;padding:6px 0}
+.hist-d{display:flex;justify-content:space-between;gap:8px}
+.hist-d span{font-weight:500;text-transform:none;letter-spacing:0}
+.hist-r{grid-template-columns:72px 1fr auto;align-items:baseline}
+.hist-r .link{font-size:13px;padding:0 2px}
+.hist-r i{font-style:normal;font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(30,143,82,.15);margin-left:4px;white-space:nowrap}
+.hist-r small{grid-column:2/4}
+.tf-kinds-lg{margin:4px 0 8px}
+.tf-kinds-lg .tf-k{flex:1;justify-content:center;min-height:42px;font-size:14px}
+.hist-r .link{background:none;border:0;color:var(--g6,#1E8F52);font-weight:600;text-decoration:underline;cursor:pointer}
