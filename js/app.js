@@ -222,16 +222,18 @@
   }
 
   // Simpan / padam satu tanda kehadiran dan kemas kini data tempatan.
-  async function setAtt(sid, date, st) {
+  async function setAtt(sid, date, st, hid = attHid(sid, date)) {
+    const del = () => { let x = sb.from('attendance').delete().eq('student_id', sid).eq('attended_on', date); return hid ? x.eq('halaqah_id', hid) : x.is('halaqah_id', null); };
     const ok = await run(() => q(st
-      ? sb.from('attendance').upsert({ student_id: sid, attended_on: date, status: st }, { onConflict: 'student_id,attended_on' })
-      : sb.from('attendance').delete().eq('student_id', sid).eq('attended_on', date)));
+      ? sb.from('attendance').upsert({ student_id: sid, attended_on: date, status: st, halaqah_id: hid }, { onConflict: 'student_id,attended_on,halaqah_id' })
+      : del()));
     if (!ok) return false;
-    const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === date);
+    const i = S.d.attendance.findIndex((a) => a.student_id === sid && a.attended_on === date && (a.halaqah_id || null) === hid);
     if (!st) { if (i >= 0) S.d.attendance.splice(i, 1); }
-    else if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: date, status: st });
+    else if (i >= 0) S.d.attendance[i].status = st; else S.d.attendance.push({ student_id: sid, attended_on: date, status: st, halaqah_id: hid });
     return true;
   }
+  S.attHidOf = attHid;
 
   function openSheet(title, html, state) {
     S.sheet = state || { type: 'plain' };
@@ -271,7 +273,17 @@
 
   /* ---------- Komponen kecil ---------- */
   // Status kehadiran pelajar pada satu tarikh (atau undefined jika belum direkod)
-  const attOn = (sid, d) => S.d.attendance.find((a) => a.student_id === sid && a.attended_on === d)?.status;
+  // Kehadiran direkod ikut kelas (pelajar boleh ikut lebih satu program)
+  const attIn = (a, hid) => !hid || !a.halaqah_id || a.halaqah_id === hid;
+  const attDay = (d, hid) => S.d.attendance.filter((a) => a.attended_on === d && attIn(a, hid));
+  const attRow = (sid, d, hid) => { const l = S.d.attendance.filter((a) => a.student_id === sid && a.attended_on === d && attIn(a, hid)); return l.find((a) => a.status === 'hadir' || a.status === 'lewat') || l[0]; };
+  const attOn = (sid, d, hid) => attRow(sid, d, hid)?.status;
+  // Kelas bagi tanda kehadiran: kelas yang sedang dibuka, atau kelas pelajar yang berjadual pada hari itu
+  function attHid(sid, date = today()) {
+    const st = byId(S.d.students, sid); if (!st) return S.attHalaqah || null;
+    const cls = classesOf(st);
+    return (cls.find((h) => h.id === S.attHalaqah) || cls.find((h) => onDay(h, date) && progOk(h)) || cls.find(progOk) || cls[0])?.id || null;
+  }
   const absentNote = (sid, d) => {
     const st = attOn(sid, d);
     return st === 'tidak_hadir' || st === 'sakit' ? `${stuName(sid)} ditanda ${HADIR_LONG[st].toLowerCase()} pada ${fmtDate(d, { day: 'numeric', month: 'long' })}.` : '';
@@ -678,8 +690,9 @@
       const t = today();
       const present = (a) => a.status === 'hadir' || a.status === 'lewat';
       const todayAtt = S.d.attendance.filter((a) => a.attended_on === t && aktifIds.has(a.student_id));
-      const hadirN = todayAtt.filter(present).length;
-      const absentN = todayAtt.filter((a) => a.status === 'tidak_hadir' || a.status === 'sakit').length;
+      const hereSet = new Set(todayAtt.filter(present).map((a) => a.student_id));
+      const hadirN = hereSet.size;
+      const absentN = new Set(todayAtt.filter((a) => (a.status === 'tidak_hadir' || a.status === 'sakit') && !hereSet.has(a.student_id)).map((a) => a.student_id)).size;
       const readsToday = S.d.hafazan.filter((h) => h.recorded_on === t);
       const m = monthStart();
       const feeM = S.d.fees.filter((f) => f.period === m);
@@ -766,7 +779,7 @@
         return `<div class="kc-head">${dot(cat)}<b>${esc(CAT_SHORT[cat])}</b><span>${n} pelajar · ${hs.length} kelas</span></div>
           <div class="kc-grid">${hs.map((h) => {
             const ids = aktif.filter((s) => inClass(s, h.id)).map((s) => s.id);
-            const rec = todayAtt.filter((a) => ids.includes(a.student_id));
+            const rec = todayAtt.filter((a) => ids.includes(a.student_id) && attIn(a, h.id));
             const hd = rec.filter(present).length;
             return `<button class="kc kc-${cat}" data-act="classAtt" data-id="${h.id}"><div class="kc-top"><b>${esc(h.name)}</b>${dot(rec.length ? 'live' : 'idle')}</div>
               <div class="kc-sch">${esc(h.schedule || 'Tiada jadual')}</div>
@@ -1114,8 +1127,8 @@
     const cls = progClasses(cat);
     const todays = new Set(todayClasses(date).map((h) => h.id));
     const live = date === today() ? currentClass()?.id : null;
-    const rec = new Set(S.d.attendance.filter((a) => a.attended_on === date).map((a) => a.student_id));
     const card = (h) => {
+      const rec = new Set(attDay(date, h.id).map((a) => a.student_id));
       const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id));
       const d = st.filter((x) => rec.has(x.id)).length;
       const { lbl } = classShort(h);
@@ -1145,7 +1158,7 @@
     const readIds = new Set(S.d.hafazan.filter((h) => h.recorded_on === S.attDate).map((h) => h.student_id));
     const date = S.attDate;
     const list = S.d.students.filter((s) => s.status === 'aktif' && (S.attHalaqah ? inClass(s, S.attHalaqah) : myClasses().some((h) => inClass(s, h.id))));
-    const rec = new Map(S.d.attendance.filter((a) => a.attended_on === date).map((a) => [a.student_id, a.status]));
+    const rec = new Map(list.map((s) => [s.id, attOn(s.id, date, S.attHalaqah || attHid(s.id, date))]).filter(([, v]) => v));
     const done = list.filter((s) => rec.has(s.id)).length;
     const curH = byId(S.d.halaqah, S.attHalaqah);
     return `<div style="margin:12px 16px 0">
@@ -1206,11 +1219,11 @@
     if (!h || h.category !== 'tahfiz' || !onDay(h, date)) return;
     const key = `${date}|${h.id}`; S.tfAutoDone = S.tfAutoDone || {}; if (S.tfAutoDone[key]) return;
     S.tfAutoDone[key] = true;
-    const rows = list.filter((x) => !rec.has(x.id)).map((x) => ({ student_id: x.id, attended_on: date, status: 'tidak_hadir', note: 'Auto: tidak ditanda sebelum 11 pagi' }));
+    const rows = list.filter((x) => !rec.has(x.id)).map((x) => ({ student_id: x.id, attended_on: date, status: 'tidak_hadir', note: 'Auto: tidak ditanda sebelum 11 pagi', halaqah_id: h.id }));
     if (!rows.length) return;
     S.tfAutoBusy = true;
     try {
-      const { error } = await sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on', ignoreDuplicates: true });
+      const { error } = await sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on,halaqah_id', ignoreDuplicates: true });
       if (!error) { await loadAttendanceFor(date); render(); toast(`${rows.length} pelajar belum ditanda selepas 11 pagi dimasukkan ke senarai Tidak hadir. Tekan Hadir jika pelajar baru sampai.`); }
     } finally { S.tfAutoBusy = false; }
   }
@@ -1246,7 +1259,7 @@
     const h0 = hid ? byId(S.d.halaqah, hid) : null;
     const isTf = h0 ? h0.category === 'tahfiz' : S.d.halaqah.some((h) => h.category === 'tahfiz' && inClass(st, h.id));
     const recs = S.d.hafazan.filter((h) => h.student_id === sid && h.recorded_on === date);
-    const att = attOn(sid, date);
+    const att = attOn(sid, date, hid || S.tfHal || attHid(sid, date));
     openSheet(st.full_name, `<p class="s" style="margin:0 0 8px">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${att ? `<span class="badge ${['hadir', 'lewat'].includes(att) ? 'ok' : 'bad'}">${esc(HADIR_LONG[att])}</span>` : '<span class="badge">Belum ditanda</span>'}</p>
       ${isTf ? `<div class="tf-kinds tf-kinds-lg">${TF_KINDS.map((k) => { const r = recs.find((x) => x.kind === k);
         return `<button class="tf-k${r ? ' done' : ''}" data-act="tfRec" data-id="${sid}" data-k="${k}">${r ? '✅' : '＋'} ${KIND[k]}</button>`; }).join('')}</div>`
@@ -1274,9 +1287,7 @@
     if (!todayCls.length) for (let i = 1; i <= 7 && !next; i++) { const d = addDays(i); const hs = todayClasses(d); if (hs.length) next = `${fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${hs.map((h) => h.name).join(', ')}`; }
     // Perlu perhatian (kelas guru sahaja)
     const att = [];
-    const todayIds = new Set(todayCls.flatMap((h) => stu.filter((x) => inClass(x, h.id)).map((x) => x.id)));
-    const marked = new Set(S.d.attendance.filter((a) => a.attended_on === t && todayIds.has(a.student_id)).map((a) => a.student_id));
-    const unmarked = [...todayIds].filter((id) => !marked.has(id)).length;
+    const unmarked = todayCls.reduce((n, h) => n + stu.filter((x) => inClass(x, h.id) && !attOn(x.id, t, h.id)).length, 0);
     if (todayCls.length && unmarked) att.push(['cal', 'warn', `${unmarked} pelajar belum ditanda kehadiran hari ini`, 'Tekan untuk tanda kehadiran', 'data-act="nav" data-tab="rekod" data-r="hadir"']);
     const pendR = pendingReads(t, '').filter((x) => ids.has(x.id));
     if (pendR.length) att.push(['book', 'warn', `${pendR.length} pelajar hadir belum direkod bacaan`, pendR.slice(0, 2).map((x) => x.full_name).join(', ') + (pendR.length > 2 ? '…' : ''), 'data-act="nav" data-tab="rekod" data-r="hadir"']);
@@ -1307,8 +1318,8 @@
     const cls = todayClasses().filter((h) => all || h.category === 'tahfiz' || myProgs().length < 3);
     if (!cls.length) return '';
     const d = today();
-    const rec = new Map(S.d.attendance.filter((a) => a.attended_on === d).map((a) => [a.student_id, a.status]));
     return `<h2 class="sec-title">Kehadiran pelajar hari ini</h2>${cls.map((h) => {
+      const rec = new Map(attDay(d, h.id).map((a) => [a.student_id, a.status]));
       const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id)).sort((a, b) => a.full_name.localeCompare(b.full_name, 'ms'));
       const ha = st.filter((x) => ['hadir', 'lewat'].includes(rec.get(x.id))); const ti = st.filter((x) => ['tidak_hadir', 'sakit'].includes(rec.get(x.id))); const be = st.filter((x) => !rec.has(x.id));
       const names = (l, cls2) => l.map((x) => `<button class="chip ${cls2}" data-act="tfDayHome" data-id="${x.id}" data-h="${h.id}">${esc(x.full_name.split(' ').slice(0, 2).join(' '))}${h.category === 'tahfiz' && tfDone(x.id, d).size === 3 ? ' ✅' : ''}</button>`).join('');
@@ -1328,7 +1339,7 @@
     const hid = hafHalOf();
     const list = S.d.students.filter((s) => s.status === 'aktif' && (hid ? inClass(s, hid) : myClasses().some((h) => inClass(s, h.id)))).sort((a, b) => a.full_name.localeCompare(b.full_name));
     return `<option value="">Pilih pelajar (${list.length})</option>` + list.map((s) => {
-      const st = attOn(s.id, today());
+      const st = attOn(s.id, today(), hid || attHid(s.id));
       const tag = st === 'tidak_hadir' ? ' (tidak hadir)' : st === 'sakit' ? ' (sakit)' : st === 'hadir' || st === 'lewat' ? ' ✓' : '';
       return `<option value="${esc(s.id)}"${s.id === S.lastStudent ? ' selected' : ''}>${esc(s.full_name + tag)}</option>`;
     }).join('');
@@ -1515,7 +1526,8 @@
     // 5 minggu terakhir, Isnin hingga Ahad
     const t = parseDate(today()); const dow = (t.getDay() + 6) % 7;
     const start = new Date(t); start.setDate(t.getDate() - dow - 28);
-    const map = new Map(S.d.attendance.filter((a) => a.student_id === sid).map((a) => [a.attended_on, a.status]));
+    const map = new Map();
+    S.d.attendance.filter((a) => a.student_id === sid).forEach((a) => { const p = map.get(a.attended_on); if (!p || a.status === 'hadir' || a.status === 'lewat') map.set(a.attended_on, a.status); });
     const cells = [];
     for (let i = 0; i < 35; i++) {
       const d = new Date(start); d.setDate(start.getDate() + i); const iso = isoDate(d);
@@ -1922,8 +1934,9 @@
   const SS = { run: false, timer: null, buf: [], busy: false, until: 0, last: null, lock: null, recent: [] };
   // Pelajar hadir pada tarikh itu tetapi belum ada rekod bacaan
   function pendingReads(date = S.attDate || today(), hid = S.attHalaqah) {
-    const done = new Set(S.d.hafazan.filter((h) => h.recorded_on === date).map((h) => h.student_id));
-    const here = new Set(S.d.attendance.filter((a) => a.attended_on === date && ['hadir', 'lewat'].includes(a.status)).map((a) => a.student_id));
+    const cat = hid ? byId(S.d.halaqah, hid)?.category : null;
+    const done = new Set(S.d.hafazan.filter((h) => h.recorded_on === date && (!cat || (h.category || cat) === cat)).map((h) => h.student_id));
+    const here = new Set(attDay(date, hid).filter((a) => ['hadir', 'lewat'].includes(a.status)).map((a) => a.student_id));
     return S.d.students.filter((x) => x.status === 'aktif' && here.has(x.id) && !done.has(x.id) && (!hid || inClass(x, hid)))
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
   }
@@ -1936,7 +1949,7 @@
     S.lastStudent = sid;
     S.hafHal = h ? h.id : '';
     if (h?.category) S.recCat = h.category;
-    const att = attOn(sid, today());
+    const att = attOn(sid, today(), h?.id);
     const last = S.d.hafazan.filter((x) => x.student_id === sid).slice(0, 3);
     const doneToday = S.d.hafazan.some((x) => x.student_id === sid && x.recorded_on === today());
     openSheet(st.full_name, `<div class="qr-head">
@@ -1955,7 +1968,7 @@
 
   function sscanList() {
     const list = S.d.students.filter((x) => x.status === 'aktif' && (!S.attHalaqah || inClass(x, S.attHalaqah)));
-    const rec = new Map(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => [a.student_id, a.status]));
+    const rec = new Map(attDay(S.attDate, S.attHalaqah).map((a) => [a.student_id, a.status]));
     const here = list.filter((x) => ['hadir', 'lewat'].includes(rec.get(x.id)));
     return { list, here, wait: list.filter((x) => !['hadir', 'lewat'].includes(rec.get(x.id))) };
   }
@@ -3527,24 +3540,25 @@
 
     async att(el) {
       const sid = el.dataset.sid; const date = S.attDate;
-      const prev = S.d.attendance.find((a) => a.student_id === sid && a.attended_on === date)?.status || null;
+      const hid = attHid(sid, date);
+      const prev = attRow(sid, date, hid)?.halaqah_id === hid ? attOn(sid, date, hid) : null;
       // Tekan butang yang sama sekali lagi = batalkan tanda (kembali belum ditanda).
       const st = prev === el.dataset.st ? null : el.dataset.st;
-      if (!(await setAtt(sid, date, st))) return;
+      if (!(await setAtt(sid, date, st, hid))) return;
       render();
       toast(st ? `${stuName(sid)}: ${HADIR_LONG[st]}, disimpan` : `${stuName(sid)}: tanda dibatalkan`, false,
-        async () => { if (await setAtt(sid, date, prev)) { render(); toast(`${stuName(sid)}: dikembalikan`); } });
+        async () => { if (await setAtt(sid, date, prev, hid)) { render(); toast(`${stuName(sid)}: dikembalikan`); } });
     },
     async attAll() {
-      const rec = new Set(S.d.attendance.filter((a) => a.attended_on === S.attDate).map((a) => a.student_id));
-      const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)) && !rec.has(s.id))
-        .map((s) => ({ student_id: s.id, attended_on: S.attDate, status: 'hadir' }));
+      const rows = S.d.students.filter((s) => s.status === 'aktif' && (!S.attHalaqah || inClass(s, S.attHalaqah)))
+        .map((s) => ({ s, hid: attHid(s.id, S.attDate) })).filter(({ s, hid }) => !S.d.attendance.some((a) => a.student_id === s.id && a.attended_on === S.attDate && (a.halaqah_id || null) === hid))
+        .map(({ s, hid }) => ({ student_id: s.id, attended_on: S.attDate, status: 'hadir', halaqah_id: hid }));
       if (!rows.length) return;
       const date = S.attDate;
-      if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on' })))) {
+      if (await run(() => q(sb.from('attendance').upsert(rows, { onConflict: 'student_id,attended_on,halaqah_id' })))) {
         await loadAttendanceFor(date); render();
         toast(`${rows.length} pelajar ditandakan hadir`, false, async () => {
-          if (await run(() => q(sb.from('attendance').delete().eq('attended_on', date).in('student_id', rows.map((r) => r.student_id))))) {
+          if (await run(() => q(sb.from('attendance').delete().eq('attended_on', date).in('student_id', rows.map((r) => r.student_id)).in('halaqah_id', [...new Set(rows.map((r) => r.halaqah_id).filter(Boolean))])))) {
             await loadAttendanceFor(date); render(); toast('Tanda hadir beramai dibatalkan');
           }
         });
