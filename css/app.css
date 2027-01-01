@@ -1309,3 +1309,10 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .tf-kinds-lg{margin:4px 0 8px}
 .tf-kinds-lg .tf-k{flex:1;justify-content:center;min-height:42px;font-size:14px}
 .hist-r .link{background:none;border:0;color:var(--g6,#1E8F52);font-weight:600;text-decoration:underline;cursor:pointer}
+.thome{display:flex;flex-direction:column;gap:14px;padding:0 0 16px}
+.thome>.dcard,.thome>.panel{margin-left:16px;margin-right:16px}
+.thome .sec-title{margin-bottom:-6px}
+.tgreet .greet-hi{font-size:20px}
+.tgreet .greet-d{margin-top:4px}
+@media(min-width:900px){.thome{max-width:760px;margin:0 auto}}
+.tgreet{padding-bottom:14px}.tgreet .greet-d{border:0;padding-bottom:0;margin-bottom:0}.tgreet::after{display:none}

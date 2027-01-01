@@ -1003,7 +1003,7 @@
 
   /* Ustaz: sama seperti pihak pusat tetapi tanpa yuran dan pentadbiran */
   const USTAZ_VIEWS = {
-    home: () => `${myTeacher() ? `<div class="myatt-wrap">${myAttCard()}</div>` : ''}${tahfizTodayCard()}${ADMIN_VIEWS.home()}`,
+    home: () => teacherHome(),
     students: () => ADMIN_VIEWS.students(),
     rekod: () => ADMIN_VIEWS.rekod(),
     tuntutan: () => myClaimView(),
@@ -1252,8 +1252,56 @@
       <button class="btn ghost block" data-act="close" style="margin-top:12px">Tutup</button>`, { type: 'tfDay', id: sid });
     showHist(sid, null);
   }
-  function tahfizTodayCard() {
-    const cls = todayClasses().filter((h) => h.category === 'tahfiz' || myProgs().length < 3);
+  /* Dashboard guru: hanya perkara yang guru perlukan untuk kelas mereka */
+  function teacherHome() {
+    const t = today();
+    const mine = myClasses();
+    const inMine = (x) => mine.some((h) => inClass(x, h.id));
+    const stu = S.d.students.filter((x) => x.status === 'aktif' && inMine(x));
+    const ids = new Set(stu.map((x) => x.id));
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()));
+    const greet = hour < 12 ? 'Selamat pagi' : hour < 15 ? 'Selamat tengah hari' : hour < 19 ? 'Selamat petang' : 'Selamat malam';
+    const nm = firstName(String(S.profile?.full_name || '').replace(/^\s*((ustaz|ustazah|tuan|encik|en\.?|puan|pn\.?|cik|haji|hj\.?|hajah|hjh\.?)\s+)+/i, ''));
+    const nice = nm ? nm.charAt(0).toUpperCase() + nm.slice(1).toLowerCase() : '';
+    const who = myGender() ? (nice ? `${myTitle()} ${nice}` : myTitle()) : (nice || 'Ustaz / ustazah');
+    const hj = hijri();
+    const todayCls = todayClasses();
+    // Kelas seterusnya jika tiada kelas hari ini
+    let next = '';
+    if (!todayCls.length) for (let i = 1; i <= 7 && !next; i++) { const d = addDays(i); const hs = todayClasses(d); if (hs.length) next = `${fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${hs.map((h) => h.name).join(', ')}`; }
+    // Perlu perhatian (kelas guru sahaja)
+    const att = [];
+    const todayIds = new Set(todayCls.flatMap((h) => stu.filter((x) => inClass(x, h.id)).map((x) => x.id)));
+    const marked = new Set(S.d.attendance.filter((a) => a.attended_on === t && todayIds.has(a.student_id)).map((a) => a.student_id));
+    const unmarked = [...todayIds].filter((id) => !marked.has(id)).length;
+    if (todayCls.length && unmarked) att.push(['cal', 'warn', `${unmarked} pelajar belum ditanda kehadiran hari ini`, 'Tekan untuk tanda kehadiran', 'data-act="nav" data-tab="rekod" data-r="hadir"']);
+    const pendR = pendingReads(t, '').filter((x) => ids.has(x.id));
+    if (pendR.length) att.push(['book', 'warn', `${pendR.length} pelajar hadir belum direkod bacaan`, pendR.slice(0, 2).map((x) => x.full_name).join(', ') + (pendR.length > 2 ? '…' : ''), 'data-act="nav" data-tab="rekod" data-r="hadir"']);
+    const since30 = addDays(-30);
+    const absent3 = stu.filter((x) => S.d.attendance.filter((a) => a.student_id === x.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length >= 3);
+    const attHtml = att.map(([ic, tone, a, b, act]) => `<button class="att-item at-${tone}" ${act}><span class="ai-ic">${icon(ic)}</span><span class="grow"><b>${esc(a)}</b><small>${esc(b)}</small></span></button>`).join('');
+    const absHtml = absent3.length ? `<section class="dcard"><div class="dh">${icon('close')}<b>Kerap tidak hadir</b><span>30 hari lepas</span></div>
+      ${absent3.slice(0, 8).map((x) => { const n = S.d.attendance.filter((a) => a.student_id === x.id && a.attended_on >= since30 && a.status === 'tidak_hadir').length;
+        return `<button class="rl" data-act="student" data-id="${x.id}"><span class="rl-ic k-owe">${icon('user')}</span><span class="grow"><b>${esc(x.full_name)}</b><small>${esc(classNames(x) || '')}</small></span><span class="badge bad">${n} kali</span></button>`; }).join('')}</section>` : '';
+    const recent = S.d.hafazan.filter((h) => ids.has(h.student_id)).slice(0, 5);
+    const recentHtml = recent.length ? recent.map((h) => `<button class="rl" data-act="student" data-id="${h.student_id}"><span class="rl-ic k-${esc(h.kind)}">${icon('book')}</span>
+        <span class="grow"><b>${esc(stuName(h.student_id))}</b><small>${hafTitle(h)}${h.recorded_on === t ? ' · hari ini' : ' · ' + esc(fmtDate(h.recorded_on, { day: 'numeric', month: 'short' }))}</small></span>${gradeBadge(h.grade)}</button>`).join('')
+      : '<p class="hint" style="padding:8px 2px">Belum ada rekod bacaan.</p>';
+    const ann = S.d.ann.slice(0, 2);
+    return `<div class="thome">
+      <section class="dcard greet tgreet"><div class="greet-hi">${esc(greet)}, ${esc(who)} <span aria-hidden="true">👋</span></div>
+        <div class="greet-d">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${hj ? ` · <span class="gold-t">${esc(hj)}</span>` : ''}</div></section>
+      ${myTeacher() ? `<div class="myatt-wrap">${myAttCard()}</div>` : myAttCard()}
+      ${todayCls.length ? tahfizTodayCard(true) : `<h2 class="sec-title">Kelas hari ini</h2><div class="panel pad"><b>Tiada kelas anda hari ini.</b>${next ? `<p class="hint" style="margin:6px 0 0">Kelas seterusnya: ${esc(next)}</p>` : ''}</div>`}
+      ${attHtml ? `<section class="dcard"><div class="dh">${icon('more')}<b>Perlu tindakan</b><span>${att.length} perkara</span></div>${attHtml}</section>` : ''}
+      ${absHtml}
+      <section class="dcard"><div class="dh">${icon('book')}<b>Bacaan terkini</b><button class="link" data-act="nav" data-tab="rekod" data-r="hafazan">Rekod baharu</button></div>${recentHtml}</section>
+      ${ann.length ? `<section class="dcard"><div class="dh">${icon('more')}<b>Pengumuman</b></div>${ann.map((a) => `<div class="rl"><span class="grow"><b>${esc(a.title)}</b><small>${esc(a.body).slice(0, 120)}</small></span></div>`).join('')}</section>` : ''}
+    </div>`;
+  }
+
+  function tahfizTodayCard(all) {
+    const cls = todayClasses().filter((h) => all || h.category === 'tahfiz' || myProgs().length < 3);
     if (!cls.length) return '';
     const d = today();
     const rec = new Map(S.d.attendance.filter((a) => a.attended_on === d).map((a) => [a.student_id, a.status]));
