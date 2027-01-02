@@ -1121,6 +1121,12 @@
     if (i > 0) return { grp: h.name.slice(0, i), lbl: h.name.slice(i + 2) };
     return { grp: '', lbl: h.name.replace(/^(Tahfiz|Individu)\s+/i, '') };
   }
+  function attCount(h, date) {
+    const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id) && (!x.enrolled_at || x.enrolled_at <= date));
+    let hd = 0, t = 0, b = 0;
+    st.forEach((x) => { const v = attOn(x.id, date, h.id); if (v === 'hadir' || v === 'lewat') hd++; else if (v) t++; else b++; });
+    return { n: st.length, h: hd, t, b };
+  }
   function progPicker(date) {
     const cur = byId(S.d.halaqah, S.attHalaqah);
     let cat = S.attProg || cur?.category || myProgs()[0];
@@ -1132,11 +1138,26 @@
       const rec = new Set(attDay(date, h.id).map((a) => a.student_id));
       const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id));
       const d = st.filter((x) => rec.has(x.id)).length;
+      const c = attCount(h, date);
       const { lbl } = classShort(h);
       return `<button class="pc-card" data-act="attPick" data-v="${h.id}" aria-pressed="${S.attHalaqah === h.id}">
         <b>${live === h.id ? '<i class="dot dot-live"></i>' : ''}${esc(lbl)}</b>
         <small>${st.length} pelajar${todays.has(h.id) ? ' · hari ini' : ''}</small>
-        <span class="pc-prog${d && d >= st.length ? ' ok' : ''}">${d}/${st.length} direkod</span></button>`;
+        <span class="pc-prog${d && d >= st.length ? ' ok' : ''}">${d}/${st.length} direkod</span>
+        ${d ? `<span class="pc-ht"><i class="p-ok">${c.h} hadir</i>${c.t ? `<i class="p-bad">${c.t} tidak</i>` : ''}</span>` : ''}</button>`;
+    };
+    // Ringkasan kehadiran setiap kumpulan: semua sesi dan jumlah
+    const grpSum = (g) => {
+      const hs = g.hs.filter((h) => todays.has(h.id) || attDay(date, h.id).length);
+      if (!hs.length) return '';
+      const rows = hs.map((k) => ({ ...attCount(k, date), cls: k }));
+      const T = rows.reduce((a, r) => ({ n: a.n + r.n, h: a.h + r.h, t: a.t + r.t, b: a.b + r.b }), { n: 0, h: 0, t: 0, b: 0 });
+      const pct = (x) => (x.n ? Math.round((x.h / x.n) * 100) + '%' : '-');
+      const tr = (lbl, x, cls = '') => `<tr class="${cls}"><th>${esc(lbl)}</th><td class="ok">${x.h}</td><td class="${x.t ? 'bad' : ''}">${x.t}</td><td class="${x.b ? 'warn' : ''}">${x.b}</td><td>${x.n}</td><td>${pct(x)}</td></tr>`;
+      return `<div class="grp-sum"><div class="gs-h"><b>Kehadiran ${esc(g.g || CAT_SHORT[cat])}</b><span>${esc(date === today() ? 'Hari ini' : fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span></div>
+        <table><thead><tr><th>Sesi</th><th>Hadir</th><th>Tidak</th><th>Belum</th><th>Pelajar</th><th>%</th></tr></thead>
+        <tbody>${rows.map((r) => tr(classShort(r.cls).lbl, r)).join('')}</tbody>
+        ${rows.length > 1 ? `<tfoot>${tr('Jumlah', T, 'tot')}</tfoot>` : ''}</table></div>`;
     };
     const groups = [];
     cls.forEach((h) => { const g = classShort(h).grp; let x = groups.find((y) => y.g === g); if (!x) groups.push(x = { g, hs: [] }); x.hs.push(h); });
@@ -1144,7 +1165,7 @@
         ${myProgs().length > 1 ? myProgs().map((k) => `<button type="button" data-act="attProg" data-c="${k}" aria-pressed="${cat === k}">${CAT_SHORT[k]}<small>${progClasses(k).length} kelas</small></button>`).join('') : `<span class="prog-one">${CAT_SHORT[cat]}</span>`}
       </div>
       <p class="hint" style="margin:6px 16px 0">${CAT[cat]}</p>
-      ${groups.length ? groups.map((g) => `<div class="pc-grp">${g.g ? `<span class="tc-lbl">${esc(g.g)}</span>` : ''}<div class="pc-row">${g.hs.map(card).join('')}</div></div>`).join('')
+      ${groups.length ? groups.map((g) => `<div class="pc-grp">${g.g ? `<span class="tc-lbl">${esc(g.g)}</span>` : ''}<div class="pc-row">${g.hs.map(card).join('')}</div>${grpSum(g)}</div>`).join('')
         : '<p class="hint" style="margin:10px 16px">Tiada kelas untuk program ini. Tambah di Kelas.</p>'}`;
   }
 

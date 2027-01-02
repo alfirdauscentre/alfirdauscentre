@@ -1347,3 +1347,14 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .chips-n{display:flex;flex-wrap:wrap;gap:6px}
 .chip-n{font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line,#2a2f2b);background:none;color:inherit;cursor:pointer}
 .rpt .dh>b{flex:1 1 auto;min-width:0}
+.pc-ht{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.pc-ht i,.grp-sum i{font-style:normal;font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.pc-ht .p-ok{background:rgba(46,160,90,.18);color:#5fd38d}.pc-ht .p-bad{background:rgba(220,80,70,.18);color:#f08a80}
+.grp-sum{margin:10px 16px 4px;border:1px solid var(--line,#2a2f2b);border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.02)}
+.gs-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gs-h span{font-size:12px;opacity:.7}
+.grp-sum table{width:100%;border-collapse:collapse;font-size:14px}
+.grp-sum th,.grp-sum td{padding:7px 4px;text-align:center;border-top:1px solid var(--line,#2a2f2b)}
+.grp-sum thead th{border-top:0;font-size:11px;font-weight:600;opacity:.65;text-transform:uppercase;letter-spacing:.03em}
+.grp-sum tbody th,.grp-sum tfoot th{text-align:left;font-weight:600}
+.grp-sum td.ok{color:#5fd38d;font-weight:700}.grp-sum td.bad{color:#f08a80;font-weight:700}.grp-sum td.warn{color:#E0B84A;font-weight:700}
+.grp-sum tfoot tr.tot th,.grp-sum tfoot tr.tot td{border-top:2px solid var(--line,#3a403b);font-weight:800;font-size:15px}
