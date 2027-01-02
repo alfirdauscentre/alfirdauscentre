@@ -1318,3 +1318,32 @@ body.parent .fee-pend{color:#7A5A0E;background:#F5EBCF}
 .tgreet{padding-bottom:14px}.tgreet .greet-d{border:0;padding-bottom:0;margin-bottom:0}.tgreet::after{display:none}
 .qr-fixed{display:flex;align-items:center;gap:8px;margin-bottom:4px}.qr-fixed b{font-size:16px}
 .tf-row{position:relative}.tf-row>.grow{padding-right:44px}.tf-row .tf-undo{position:absolute;top:10px;right:10px;margin:0}
+/* Laporan harian Iqra & Quran */
+.rpt .dh{flex-wrap:wrap}
+.rpt-nav{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+.rpt-nav b{font-size:13px;min-width:70px;text-align:center}
+.rpt-nav .btn{min-width:34px;padding:4px 10px}
+.rpt-tot{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 10px}
+.rpt-tot>div{padding:8px 4px;text-align:center}
+.rpt-tot b{font-size:20px}.rpt-tot span{font-size:11px}
+.rpt-tot .warn b{color:var(--gold,#E0B84A)}
+.rpt-c{border:1px solid var(--line,#2a2f2b);border-radius:14px;margin-top:8px;padding:0 12px}
+.rpt-c>summary{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none}
+.rpt-c>summary::-webkit-details-marker{display:none}
+.rpt-c>summary small{display:block;opacity:.7;font-size:12px}
+.rpt-pills{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:55%}
+.rpt-pills i{font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.06);white-space:nowrap}
+.rpt-pills .p-ok{background:rgba(46,160,90,.18);color:#5fd38d}
+.rpt-pills .p-bad{background:rgba(220,80,70,.18);color:#f08a80}
+.rpt-pills .p-wait{background:rgba(224,184,74,.16);color:#E0B84A}
+.rpt-c[open]{padding-bottom:12px}
+.rpt-c h4{margin:10px 0 6px;font-size:13px;opacity:.8}
+.rpt-list{display:flex;flex-direction:column}
+.rpt-r{display:flex;align-items:center;gap:8px;text-align:left;background:none;border:0;border-top:1px solid var(--line,#2a2f2b);padding:8px 0;color:inherit;font:inherit;width:100%;cursor:pointer}
+.rpt-r:first-child{border-top:0}
+.rpt-r b{font-size:14px;font-weight:600}
+.rpt-r small{display:block;font-size:12.5px;opacity:.85;margin-top:2px}
+.warn-t{color:#E0B84A}
+.chips-n{display:flex;flex-wrap:wrap;gap:6px}
+.chip-n{font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line,#2a2f2b);background:none;color:inherit;cursor:pointer}
+.rpt .dh>b{flex:1 1 auto;min-width:0}

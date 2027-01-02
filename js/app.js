@@ -841,6 +841,7 @@
               <div class="mc-v"><small>RM</small>${esc(Number(sum(unpaidM, (f) => f.amount)).toLocaleString('ms-MY', { maximumFractionDigits: 0 }))}</div>
               <div class="mc-s">${unpaidM.length} yuran bulan ini</div></section>
           </div>` : ''}
+          ${dailyReport(false)}
           <section class="dcard"><div class="dh">${icon('home')}<b>Status kelas</b><span>${aktif.length} pelajar</span></div>
             ${kelasHtml || '<p class="hint">Belum ada kelas. Tambah di Pengurusan → Kelas.</p>'}</section>
           ${admin ? `<section class="dcard dchart"><div class="dh">${icon('coin')}<b>${cMode === 'day' ? 'Kutipan 7 hari' : 'Kutipan 6 bulan'}</b>
@@ -1172,6 +1173,7 @@
       <div style="margin:12px 16px 0;display:flex;align-items:center;gap:12px"><div class="grow s">${done} daripada ${list.length} direkod</div>
         ${list.length > done ? `<button class="btn gold sm" data-act="attAll">Tandakan baki hadir</button>` : ''}</div>
       ${list.length ? `<div class="search" style="margin-top:12px"><input type="search" id="attSearch" placeholder="Cari nama pelajar dalam senarai ini" value="${esc(S.attSearch || '')}" aria-label="Cari nama pelajar" autocomplete="off"></div>` : ''}
+      ${curH?.category === 'mengaji' ? '<p class="hint" style="margin:8px 16px 0">Pelajar yang belum ditanda selepas <b>9.30 malam</b> akan direkod Tidak hadir secara automatik.</p>' : ''}
       <p class="hint" style="margin:8px 16px 0">Tekan nama pelajar untuk lihat butiran dan rekod bacaan. Tersalah tanda? Tekan butang yang sama sekali lagi, atau tekan <b>Batal</b> pada mesej di bawah.</p>
       ${curH?.category === 'tahfiz' ? tahfizLists(list, rec, date) : ''}
       <div class="panel att-list" id="attList"${curH?.category === 'tahfiz' ? ' hidden' : ''}>${list.length ? list.map((s, i) => `<div class="att" data-st="${rec.get(s.id) || ''}" data-sid="${s.id}" data-name="${esc(s.full_name.toLowerCase())}"${S.attSearch && !s.full_name.toLowerCase().includes(S.attSearch.trim().toLowerCase()) ? ' hidden' : ''}><span class="att-no">${i + 1}</span><button class="t att-name" data-act="quickRec" data-id="${s.id}">${esc(s.full_name)}${pendIds.has(s.id) ? ' <span class="badge warn">Belum bacaan</span>' : readIds.has(s.id) ? ' <span class="badge ok">Bacaan ✓</span>' : ''}</button>
@@ -1268,6 +1270,72 @@
       <button class="btn ghost block" data-act="close" style="margin-top:12px">Tutup</button>`, { type: 'tfDay', id: sid });
     showHist(sid, null);
   }
+  /* Laporan harian Iqra & Quran: kehadiran semua sesi dan bacaan setiap pelajar pada satu hari */
+  const MJ_CUTOFF = 21 * 60 + 30;
+  const shiftDay = (d, n) => { const x = parseDate(d); x.setDate(x.getDate() + n); return isoDate(x); };
+  S.rptHaf = S.rptHaf || {};
+  async function loadRptHaf(date, force) {
+    if (S.rptHaf[date] && !force) return;
+    S.rptHaf[date] = 'loading';
+    try { S.rptHaf[date] = await q(sb.from('hafazan_records').select('*').eq('recorded_on', date).order('created_at')); }
+    catch (e) { S.rptHaf[date] = null; }
+    render();
+  }
+  function dailyReport(mine) {
+    const date = S.rptDate || today();
+    const cls = S.d.halaqah.filter((h) => h.category === 'mengaji' && onDay(h, date) && (!mine || myClasses().some((m) => m.id === h.id)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ms'));
+    const nav = `<span class="rpt-nav"><button class="btn ghost sm" data-act="rptDay" data-n="-1" aria-label="Hari sebelum">‹</button>
+      <b>${esc(date === today() ? 'Hari ini' : fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' }))}</b>
+      <button class="btn ghost sm" data-act="rptDay" data-n="1" aria-label="Hari seterusnya"${date >= today() ? ' disabled' : ''}>›</button></span>`;
+    const head = `<div class="dh">${icon('book')}<b>Laporan harian Iqra & Quran</b>${nav}</div>`;
+    if (!cls.length) return mine && !myClasses().some((h) => h.category === 'mengaji') ? ''
+      : `<section class="dcard rpt">${head}<p class="hint" style="margin:4px 0 0">Tiada kelas Iqra & Quran pada ${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p></section>`;
+    const hafAll = date === today() ? S.d.hafazan.filter((h) => h.recorded_on === date) : S.rptHaf[date];
+    if (date !== today() && !S.rptHaf[date]) setTimeout(() => loadRptHaf(date), 0);
+    const loading = !Array.isArray(hafAll);
+    const haf = loading ? [] : hafAll.filter((h) => !h.category || h.category === 'mengaji');
+    const after = date < today() || nowMin() >= MJ_CUTOFF;
+    let T = { n: 0, h: 0, t: 0, b: 0, r: 0 };
+    const rows = cls.map((h) => {
+      const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id) && (!x.enrolled_at || x.enrolled_at <= date)).sort((a, b) => a.full_name.localeCompare(b.full_name, 'ms'));
+      const stOf = (x) => attOn(x.id, date, h.id);
+      const hadir = st.filter((x) => ['hadir', 'lewat'].includes(stOf(x)));
+      const tidak = st.filter((x) => ['tidak_hadir', 'sakit'].includes(stOf(x)));
+      const belum = st.filter((x) => !stOf(x));
+      const recOf = (x) => haf.filter((r) => r.student_id === x.id);
+      const dibaca = hadir.filter((x) => recOf(x).length).length;
+      T.n += st.length; T.h += hadir.length; T.t += tidak.length; T.b += belum.length; T.r += dibaca;
+      const sesi = (slotOf(h) ? String(h.schedule).split(',').pop().trim() : '');
+      const line = (x) => { const rs = recOf(x);
+        return `<button class="rpt-r" data-act="student" data-id="${x.id}"><span class="grow"><b>${esc(x.full_name)}</b>
+          <small>${rs.length ? rs.map((r) => `${hafTitle(r)}${r.teacher_note ? ` · <i>${esc(r.teacher_note)}</i>` : ''}`).join('<br>') : '<span class="warn-t">Belum direkod bacaan</span>'}</small></span>
+          ${rs.length ? gradeBadge(rs[rs.length - 1].grade) : ''}</button>`; };
+      const names = (l) => l.map((x) => `<button class="chip-n" data-act="student" data-id="${x.id}">${esc(x.full_name)}</button>`).join('');
+      return `<details class="rpt-c"${S.rptOpen?.[h.id] ? ' open' : ''} data-rpt="${h.id}"><summary>
+          <span class="grow"><b>${esc(h.name)}</b><small>${esc(sesi)}${sesi ? ' · ' : ''}${st.length} pelajar</small></span>
+          <span class="rpt-pills"><i class="p-ok">${hadir.length} hadir</i>${tidak.length ? `<i class="p-bad">${tidak.length} tidak</i>` : ''}${belum.length ? `<i class="p-wait">${belum.length} belum</i>` : ''}<i class="p-read">${loading ? '…' : dibaca}/${hadir.length} bacaan</i></span></summary>
+        ${hadir.length ? `<h4>Hadir (${hadir.length})</h4><div class="rpt-list">${loading ? '<p class="hint">Memuatkan bacaan…</p>' : hadir.map(line).join('')}</div>` : '<p class="hint">Belum ada pelajar ditanda hadir.</p>'}
+        ${tidak.length ? `<h4>Tidak hadir (${tidak.length})</h4><div class="chips-n">${names(tidak)}</div>` : ''}
+        ${belum.length ? `<h4>Belum ditanda (${belum.length})</h4><p class="hint" style="margin:0 0 6px">${after ? 'Akan direkod Tidak hadir secara automatik.' : 'Akan direkod Tidak hadir secara automatik selepas 9.30 malam.'}</p><div class="chips-n">${names(belum)}</div>` : ''}
+        <div class="row-btns" style="margin-top:10px"><button class="btn ghost sm" data-act="attPick" data-v="${h.id}" data-go="1" data-d="${date}">Buka kehadiran kelas ini</button></div>
+      </details>`;
+    }).join('');
+    const share = [`*Laporan harian Iqra & Quran*`, fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), '',
+      ...cls.map((h) => { const st = S.d.students.filter((x) => x.status === 'aktif' && inClass(x, h.id));
+        const hd = st.filter((x) => ['hadir', 'lewat'].includes(attOn(x.id, date, h.id))).length;
+        const rd = st.filter((x) => ['hadir', 'lewat'].includes(attOn(x.id, date, h.id)) && haf.some((r) => r.student_id === x.id)).length;
+        return `${h.name}: ${hd}/${st.length} hadir, ${rd} bacaan direkod`; }),
+      '', `Jumlah: ${T.h}/${T.n} hadir, ${T.t} tidak hadir${T.b ? `, ${T.b} belum ditanda` : ''}, ${T.r} bacaan direkod`].join('\n');
+    return `<section class="dcard rpt">${head}
+      <div class="counts rpt-tot"><div><b class="num">${T.n}</b><span>Pelajar</span></div><div class="ok"><b class="num">${T.h}</b><span>Hadir</span></div>
+        <div class="${T.t ? 'bad' : ''}"><b class="num">${T.t}</b><span>Tidak</span></div><div class="${T.b ? 'warn' : ''}"><b class="num">${T.b}</b><span>Belum</span></div>
+        <div><b class="num">${loading ? '…' : T.r}</b><span>Bacaan</span></div></div>
+      ${rows}
+      <div style="display:flex;justify-content:flex-end;margin-top:10px"><a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">${WA_ICON}Kongsi laporan</a></div>
+    </section>`;
+  }
+
   /* Dashboard guru: hanya perkara yang guru perlukan untuk kelas mereka */
   function teacherHome() {
     const t = today();
@@ -1307,6 +1375,7 @@
         <div class="greet-d">${esc(fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${hj ? ` · <span class="gold-t">${esc(hj)}</span>` : ''}</div></section>
       ${myTeacher() ? `<div class="myatt-wrap">${myAttCard()}</div>` : myAttCard()}
       ${todayCls.length ? tahfizTodayCard(true) : `<h2 class="sec-title">Kelas hari ini</h2><div class="panel pad"><b>Tiada kelas anda hari ini.</b>${next ? `<p class="hint" style="margin:6px 0 0">Kelas seterusnya: ${esc(next)}</p>` : ''}</div>`}
+      ${dailyReport(true)}
       ${attHtml ? `<section class="dcard"><div class="dh">${icon('more')}<b>Perlu tindakan</b><span>${att.length} perkara</span></div>${attHtml}</section>` : ''}
       ${absHtml}
       <section class="dcard"><div class="dh">${icon('book')}<b>Bacaan terkini</b><button class="link" data-act="nav" data-tab="rekod" data-r="hafazan">Rekod baharu</button></div>${recentHtml}</section>
@@ -3339,6 +3408,7 @@
     },
     claimNow() { claimNowSheet(); },
     tfDay(el) { S.tfHal = S.attHalaqah || ''; tahfizDaySheet(el.dataset.id); },
+    rptDay(el) { const n = Number(el.dataset.n); const d = shiftDay(S.rptDate || today(), n); S.rptDate = d > today() ? today() : d; render(); },
     tfDayHome(el) { S.attDate = today(); S.tfHal = el.dataset.h || ''; tahfizDaySheet(el.dataset.id, today(), S.tfHal); },
     tfRec(el) {
       const sid = el.dataset.id; const k = el.dataset.k; const date = S.attDate || today();
@@ -3459,7 +3529,7 @@
     siteDelF(el) { siteEdit((d) => { d.faq.splice(Number(el.dataset.i), 1); }); },
     siteReset() { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; S.siteDraft = null; S.siteOpen = null; render(); },
     async siteCopy() { try { await navigator.clipboard.writeText(SITE_URL); toast('Link disalin'); } catch { prompt('Salin link ini:', SITE_URL); } },
-    attPick(el) { if (el.dataset.go) { S.tab = 'rekod'; S.rekod = 'hadir'; S.attDate = today(); window.scrollTo(0, 0); } S.attHalaqah = el.dataset.v; S.attSearch = ''; localSet('af_lastClass', S.attHalaqah); const h = byId(S.d.halaqah, S.attHalaqah); if (h) localSet('af_lastClass_' + (h.category || 'mengaji'), h.id); render(); },
+    attPick(el) { if (el.dataset.go) { S.tab = 'rekod'; S.rekod = 'hadir'; S.attDate = el.dataset.d || today(); const hh = byId(S.d.halaqah, el.dataset.v); if (hh) S.attProg = hh.category || S.attProg; window.scrollTo(0, 0); } S.attHalaqah = el.dataset.v; S.attSearch = ''; localSet('af_lastClass', S.attHalaqah); const h = byId(S.d.halaqah, S.attHalaqah); if (h) localSet('af_lastClass_' + (h.category || 'mengaji'), h.id); render(); },
     attProg(el) { if (S.attProg === el.dataset.c) return; S.attProg = el.dataset.c; S.attSearch = ''; const f = progClasses(S.attProg); const last = localGet('af_lastClass_' + S.attProg); S.attHalaqah = (last && f.some((h) => h.id === last) ? last : f[0]?.id) || ''; render(); },
     stuClass(el) { S.stuClass = el.dataset.v; render(); },
     dashK(el) { S.dashK = el.dataset.k; render(); },
@@ -4090,6 +4160,7 @@
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (d.classList?.contains('cls-sec')) { (S.stuOpen ||= {})[d.dataset.hid] = d.open; }
+    if (d.classList?.contains('rpt-c')) { (S.rptOpen ||= {})[d.dataset.rpt] = d.open; }
   }, true);
   // Pemilih pelajar dengan carian (ganti senarai pilihan yang panjang)
   function pickFill(wrap) {

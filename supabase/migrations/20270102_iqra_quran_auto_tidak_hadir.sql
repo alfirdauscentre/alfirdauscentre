@@ -1,0 +1,2 @@
+-- private.mengaji_auto_absent(): kelas Iqra & Quran berjadual hari ini, pelajar aktif yang belum ditanda
+-- direkod tidak_hadir (nota 'Auto: tidak ditanda sebelum 9.30 malam'). pg_cron 'iqra-quran-auto-tidak-hadir' 30 13 * * * (9.30 malam MYT).
